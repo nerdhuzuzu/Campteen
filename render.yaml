@@ -2,7 +2,7 @@ services:
   - type: web
     name: campusbite-v2-api
     runtime: node
-    rootDir: campusbite-v2/backend
+    rootDir: backend
     buildCommand: npm install && npm run build
     startCommand: npm run start
     healthCheckPath: /api/v2/health
