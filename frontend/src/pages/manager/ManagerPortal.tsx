@@ -463,7 +463,7 @@ export function ManagerPortal() {
             <ChefHat className="h-5 w-5" />
           </div>
           <div className="truncate">
-            <span className="font-display text-base font-bold text-slate-900 dark:text-white">
+            <span className="font-display text-base font-bold text-foreground">
               CampusBite
             </span>
             <span className="block truncate text-[11px] font-semibold uppercase tracking-wider text-ops-600">
@@ -497,7 +497,7 @@ export function ManagerPortal() {
       <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
         <div className="flex items-center justify-between px-3 py-2">
           <div className="truncate">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+            <p className="truncate text-sm font-semibold text-foreground">
               {user?.fullName}
             </p>
             <p className="truncate text-xs text-slate-500">{user?.email}</p>
@@ -519,9 +519,9 @@ export function ManagerPortal() {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="flex min-h-screen bg-background text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
+      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
         <SidebarContent />
       </aside>
 
@@ -532,7 +532,7 @@ export function ManagerPortal() {
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-white dark:bg-slate-900">
+          <aside className="relative z-10 w-64 bg-card">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
@@ -547,7 +547,7 @@ export function ManagerPortal() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-card/90 px-4 backdrop-blur-md sm:px-6 border-border">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -612,18 +612,18 @@ export function ManagerPortal() {
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
           {/* Top KPI Strip */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Today’s Orders
               </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
                 {summary?.todayOrders ?? 0}
               </p>
               <span className="text-[11px] text-slate-500">
                 AOV: {formatINR(summary?.averageOrderValue ?? 0)}
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Today’s Revenue
               </span>
@@ -634,11 +634,11 @@ export function ManagerPortal() {
                 Month: {formatINR(summary?.monthlyRevenue ?? 0)}
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Active / Completed
               </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
                 {summary?.pendingOrders ?? 0}{" "}
                 <span className="text-base font-medium text-slate-400">
                   / {summary?.completedOrders ?? 0}
@@ -648,7 +648,7 @@ export function ManagerPortal() {
                 Avg Prep: ~{summary?.avgPrepTimeMinutes ?? 10}m
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Inventory Alerts
               </span>
@@ -667,7 +667,7 @@ export function ManagerPortal() {
           {tab === "orders" && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-base font-extrabold text-foreground">
                   Kitchen Order Queue ({filteredOrders.length})
                 </h2>
                 <div className="flex flex-wrap gap-1.5">
@@ -687,7 +687,7 @@ export function ManagerPortal() {
                       className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                         orderFilter === st
                           ? "bg-ops-600 text-white"
-                          : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100"
+                          : "bg-card border border-border text-slate-600 dark:text-slate-300 hover:bg-slate-100"
                       }`}
                     >
                       {st}
@@ -697,9 +697,9 @@ export function ManagerPortal() {
               </div>
 
               {filteredOrders.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-14 text-center">
+                <div className="rounded-2xl border border-border bg-card p-14 text-center">
                   <ClipboardList className="mx-auto h-9 w-9 text-slate-300" />
-                  <h3 className="mt-3 font-display text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="mt-3 font-display text-sm font-bold text-foreground">
                     No orders in this queue
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
@@ -729,7 +729,7 @@ export function ManagerPortal() {
                     }) => (
                       <div
                         key={o.id}
-                        className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft space-y-4"
+                        className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-soft space-y-4"
                       >
                         <div>
                           <div className="flex items-center justify-between">
@@ -757,7 +757,7 @@ export function ManagerPortal() {
                           </div>
                           <p className="mt-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                             {o.customer_name} •{" "}
-                            <strong className="text-slate-900 dark:text-white">
+                            <strong className="text-foreground">
                               {formatINR(o.total_amount)}
                             </strong>{" "}
                             ({o.payment_method})
@@ -793,7 +793,7 @@ export function ManagerPortal() {
                           )}
                         </div>
 
-                        <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
                           {o.status === "PLACED" && (
                             <>
                               <button
@@ -861,9 +861,9 @@ export function ManagerPortal() {
           {/* ================================================================= */}
           {tab === "menu" && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-bold text-slate-900 dark:text-white">
+                  <span className="font-bold text-foreground">
                     Categories:
                   </span>
                   {categories.length === 0 ? (
@@ -872,7 +872,7 @@ export function ManagerPortal() {
                     categories.map((c: { id: string; name: string }) => (
                       <span
                         key={c.id}
-                        className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1 font-bold text-slate-800 dark:text-slate-200"
+                        className="rounded-lg bg-muted px-3 py-1 font-bold text-slate-800 dark:text-slate-200"
                       >
                         {c.name}
                       </span>
@@ -910,9 +910,9 @@ export function ManagerPortal() {
               </div>
 
               {filteredMenu.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-14 text-center">
+                <div className="rounded-2xl border border-border bg-card p-14 text-center">
                   <UtensilsCrossed className="mx-auto h-9 w-9 text-slate-300" />
-                  <h3 className="mt-3 font-display text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="mt-3 font-display text-sm font-bold text-foreground">
                     No dishes in menu catalogue
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
@@ -924,17 +924,17 @@ export function ManagerPortal() {
                   {filteredMenu.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-soft"
+                      className="flex flex-col justify-between rounded-2xl border border-border bg-card overflow-hidden shadow-soft"
                     >
                       <div>
                         {item.image_url ? (
                           <img
                             src={resolveMediaUrl(item.image_url) || item.image_url}
                             alt={item.name}
-                            className="h-40 w-full object-cover border-b border-slate-100 dark:border-slate-800"
+                            className="h-40 w-full object-cover border-b border-border"
                           />
                         ) : (
-                          <div className="flex h-32 w-full items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-400">
+                          <div className="flex h-32 w-full items-center justify-center bg-muted text-slate-400">
                             <UtensilsCrossed className="h-7 w-7" />
                           </div>
                         )}
@@ -947,11 +947,11 @@ export function ManagerPortal() {
                                   ? `• ${item.category_name}`
                                   : ""}
                               </span>
-                              <h3 className="mt-0.5 font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                              <h3 className="mt-0.5 font-display text-sm font-extrabold text-foreground">
                                 {item.name}
                               </h3>
                             </div>
-                            <span className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                            <span className="font-display text-sm font-extrabold text-foreground">
                               {formatINR(item.price)}
                             </span>
                           </div>
@@ -970,7 +970,7 @@ export function ManagerPortal() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-3 bg-slate-50/70 dark:bg-slate-800/40">
+                      <div className="flex items-center justify-between border-t border-border px-4 py-3 bg-slate-50/70 dark:bg-slate-800/40">
                         <button
                           type="button"
                           onClick={() => handleToggleItemAvailability(item)}
@@ -1031,8 +1031,8 @@ export function ManagerPortal() {
           {/* ================================================================= */}
           {tab === "inventory" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft lg:col-span-4 space-y-4">
-                <h2 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft lg:col-span-4 space-y-4">
+                <h2 className="font-display text-sm font-extrabold text-foreground">
                   Register Kitchen Ingredient
                 </h2>
                 <form
@@ -1127,9 +1127,9 @@ export function ManagerPortal() {
               </div>
 
               <div className="space-y-6 lg:col-span-8">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                    <h2 className="font-display text-sm font-extrabold text-foreground">
                       Live Ingredient Stock ({inventoryItems.length})
                     </h2>
                     <span className="text-xs text-slate-500">
@@ -1147,7 +1147,7 @@ export function ManagerPortal() {
                       No inventory items registered yet.
                     </p>
                   ) : (
-                    <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div className="mt-3 divide-y divide-border text-xs">
                       {inventoryItems.map(
                         (inv: {
                           id: string;
@@ -1162,7 +1162,7 @@ export function ManagerPortal() {
                             className="flex flex-wrap items-center justify-between gap-2 py-3"
                           >
                             <div>
-                              <span className="font-bold text-slate-900 dark:text-white">
+                              <span className="font-bold text-foreground">
                                 {inv.item_name}
                               </span>
                               <span className="ml-2 text-slate-400">
@@ -1170,7 +1170,7 @@ export function ManagerPortal() {
                               </span>
                             </div>
                             <div className="flex items-center gap-2.5">
-                              <span className="font-mono text-sm font-extrabold text-slate-900 dark:text-white">
+                              <span className="font-mono text-sm font-extrabold text-foreground">
                                 {inv.quantity} {inv.unit}
                               </span>
                               {inv.isLowStock && (
@@ -1200,11 +1200,11 @@ export function ManagerPortal() {
                 </div>
 
                 {inventoryMovements.length > 0 && (
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft">
-                    <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                  <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                    <h3 className="font-display text-sm font-extrabold text-foreground">
                       Recent Stock Movement Audit Trail
                     </h3>
-                    <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div className="mt-3 divide-y divide-border text-xs">
                       {inventoryMovements.map(
                         (m: {
                           id: string;
@@ -1226,7 +1226,7 @@ export function ManagerPortal() {
                                 <ArrowDownRight className="h-4 w-4 text-red-600" />
                               )}
                               <div>
-                                <span className="font-bold text-slate-900 dark:text-white">
+                                <span className="font-bold text-foreground">
                                   {m.item_name}
                                 </span>{" "}
                                 <span className="text-slate-500">
@@ -1253,11 +1253,11 @@ export function ManagerPortal() {
           {tab === "analytics" && (
             <div className="space-y-6">
               {/* Filter & CSV Export Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-5 w-5 text-ops-600" />
                   <div>
-                    <h2 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                    <h2 className="font-display text-sm font-extrabold text-foreground">
                       Establishment Sales, Operational & Inventory Intelligence
                     </h2>
                     <p className="text-xs text-slate-500">
@@ -1303,23 +1303,23 @@ export function ManagerPortal() {
 
               {/* Period Revenue Summary Cards */}
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Today’s Sales
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                  <p className="mt-1 font-display text-lg font-extrabold text-foreground">
                     {formatINR(summary?.todayRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     7-Day Sales
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                  <p className="mt-1 font-display text-lg font-extrabold text-foreground">
                     {formatINR(summary?.weeklyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Monthly Sales
                   </span>
@@ -1327,15 +1327,15 @@ export function ManagerPortal() {
                     {formatINR(summary?.monthlyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Annual Sales
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                  <p className="mt-1 font-display text-lg font-extrabold text-foreground">
                     {formatINR(summary?.annualRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Refunds / Cancelled
                   </span>
@@ -1350,8 +1350,8 @@ export function ManagerPortal() {
 
               {/* Revenue Trend & Category Revenue Charts */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Daily Sales Revenue Trend
                   </h3>
                   <div className="mt-4 h-64">
@@ -1369,7 +1369,7 @@ export function ManagerPortal() {
                           <Line
                             type="monotone"
                             dataKey="revenue"
-                            stroke="#0d9488"
+                            stroke="#5f8787"
                             strokeWidth={2.5}
                             dot={{ r: 3 }}
                           />
@@ -1379,8 +1379,8 @@ export function ManagerPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Category-Wise Revenue & Peak Ordering Hours
                   </h3>
                   <div className="mt-4 h-64">
@@ -1397,7 +1397,7 @@ export function ManagerPortal() {
                           <Tooltip />
                           <Bar
                             dataKey="revenue"
-                            fill="#0d9488"
+                            fill="#e78a53"
                             radius={[8, 8, 0, 0]}
                           />
                         </BarChart>
@@ -1409,8 +1409,8 @@ export function ManagerPortal() {
 
               {/* Best & Lowest Selling Dishes + Inventory Reorder Recommendations */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Best-Selling Dishes
                   </h3>
                   {(analyticsQuery.data?.popularItems ?? []).length === 0 ? (
@@ -1418,7 +1418,7 @@ export function ManagerPortal() {
                       No dish sales recorded yet.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div className="divide-y divide-border text-xs">
                       {analyticsQuery.data.popularItems.map(
                         (p: {
                           id: string;
@@ -1431,7 +1431,7 @@ export function ManagerPortal() {
                             key={p.id}
                             className="flex items-center justify-between py-2.5"
                           >
-                            <span className="font-bold text-slate-900 dark:text-white">
+                            <span className="font-bold text-foreground">
                               {p.name}
                             </span>
                             <span className="font-mono font-bold text-ops-600">
@@ -1445,8 +1445,8 @@ export function ManagerPortal() {
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Lowest-Selling Dishes
                   </h3>
                   {(analyticsQuery.data?.lowestSellingItems ?? []).length ===
@@ -1455,7 +1455,7 @@ export function ManagerPortal() {
                       No menu items available.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div className="divide-y divide-border text-xs">
                       {analyticsQuery.data.lowestSellingItems.map(
                         (p: {
                           id: string;
@@ -1467,7 +1467,7 @@ export function ManagerPortal() {
                             key={p.id}
                             className="flex items-center justify-between py-2.5"
                           >
-                            <span className="font-bold text-slate-900 dark:text-white">
+                            <span className="font-bold text-foreground">
                               {p.name}
                             </span>
                             <span className="font-mono text-slate-500">
@@ -1480,8 +1480,8 @@ export function ManagerPortal() {
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Reorder Recommendations & Crowd
                   </h3>
                   {(analyticsQuery.data?.reorderRecommendations ?? [])
@@ -1490,7 +1490,7 @@ export function ManagerPortal() {
                       All ingredients are stocked above threshold.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    <div className="divide-y divide-border text-xs">
                       {analyticsQuery.data.reorderRecommendations.map(
                         (r: {
                           id: string;
@@ -1505,7 +1505,7 @@ export function ManagerPortal() {
                             className="flex items-center justify-between py-2"
                           >
                             <div>
-                              <p className="font-bold text-slate-900 dark:text-white">
+                              <p className="font-bold text-foreground">
                                 {r.itemName}
                               </p>
                               <p className="text-[11px] text-slate-500">
@@ -1522,7 +1522,7 @@ export function ManagerPortal() {
                     </div>
                   )}
 
-                  <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <div className="border-t border-border pt-3">
                     <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-ops-600" />
                       <span className="text-xs font-bold">
@@ -1556,8 +1556,8 @@ export function ManagerPortal() {
           {/* TAB 5: OUTLET OPERATING SETTINGS                                  */}
           {/* ================================================================= */}
           {tab === "settings" && (
-            <div className="max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="max-w-xl rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Outlet Operating Hours & Profile
               </h2>
               <form
@@ -1643,8 +1643,8 @@ export function ManagerPortal() {
       {/* MODAL: ADD / EDIT FOOD ITEM */}
       {menuModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-2xl">
-            <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl">
+            <h2 className="font-display text-base font-extrabold text-foreground">
               {editingItem ? `Edit Dish — ${editingItem.name}` : "Add New Dish"}
             </h2>
             <form
@@ -1718,7 +1718,7 @@ export function ManagerPortal() {
                     onChange={(e) =>
                       setMenuForm({ ...menuForm, categoryId: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                   >
                     <option value="">General</option>
                     {categories.map((c: { id: string; name: string }) => (
@@ -1739,7 +1739,7 @@ export function ManagerPortal() {
                           .value as MenuItemRecord["dietary_type"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                   >
                     <option value="VEG">VEG</option>
                     <option value="NON_VEG">NON_VEG</option>
@@ -1812,8 +1812,8 @@ export function ManagerPortal() {
       {/* MODAL: STOCK MOVEMENT */}
       {movementTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-4">
-            <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+          <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-2xl space-y-4">
+            <h3 className="font-display text-base font-extrabold text-foreground">
               Update Stock — {movementTarget.name}
             </h3>
             <form onSubmit={handleRecordMovement} className="space-y-3 text-xs">
@@ -1826,7 +1826,7 @@ export function ManagerPortal() {
                       e.target.value as "PURCHASE" | "CONSUMPTION" | "WASTAGE"
                     )
                   }
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3"
+                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-3"
                 >
                   <option value="PURCHASE">PURCHASE (Restock +)</option>
                   <option value="CONSUMPTION">CONSUMPTION (Kitchen Use -)</option>
@@ -1879,7 +1879,7 @@ export function ManagerPortal() {
       {/* MODAL: REJECT ORDER WITH REASON */}
       {rejectOrderId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-3 text-xs">
+          <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-2xl space-y-3 text-xs">
             <h2 className="font-display text-base font-extrabold text-red-600">
               Reject Order — Specify Reason
             </h2>

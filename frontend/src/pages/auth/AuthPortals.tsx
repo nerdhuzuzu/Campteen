@@ -40,66 +40,66 @@ const PORTAL_HERO_CONFIG: Record<
 > = {
   customer: {
     badge: "Customer Dining Portal",
-    gradient: "from-brand-800 via-brand-700 to-slate-900",
-    accentText: "text-accent-400",
+    gradient: "from-secondary via-brand-800 to-brand-900",
+    accentText: "text-accent-300",
     icon: <UtensilsCrossed className="h-6 w-6 text-white" />,
     headline:
       "Skip the counter queue. Order fresh campus meals in seconds.",
     highlights: [
       {
-        icon: <Store className="h-4 w-4 text-accent-400" />,
+        icon: <Store className="h-4 w-4 text-accent-300" />,
         text: "Live multi-establishment menus, stock tracking & outlet pickup tokens",
       },
       {
-        icon: <Sparkles className="h-4 w-4 text-accent-400" />,
+        icon: <Sparkles className="h-4 w-4 text-accent-300" />,
         text: "AI-powered food recommendations, personal spending analytics & monthly budget limits",
       },
       {
-        icon: <CreditCard className="h-4 w-4 text-accent-400" />,
+        icon: <CreditCard className="h-4 w-4 text-accent-300" />,
         text: "Server-verified checkout, digital wallet ledger & real-time kitchen tracking",
       },
     ],
   },
   manager: {
     badge: "Outlet Operations Console",
-    gradient: "from-ops-700 via-ops-600 to-slate-900",
-    accentText: "text-emerald-300",
+    gradient: "from-ops-600 via-ops-700 to-brand-900",
+    accentText: "text-accent-300",
     icon: <ChefHat className="h-6 w-6 text-white" />,
     headline:
       "Real-time kitchen display, smart inventory & sales intelligence.",
     highlights: [
       {
-        icon: <Clock className="h-4 w-4 text-emerald-300" />,
+        icon: <Clock className="h-4 w-4 text-accent-300" />,
         text: "Live Socket.IO order stream, pickup token verification & one-tap kitchen updates",
       },
       {
-        icon: <Sparkles className="h-4 w-4 text-emerald-300" />,
+        icon: <Sparkles className="h-4 w-4 text-accent-300" />,
         text: "Persistent food photography, ingredient stock movements & low-stock alerts",
       },
       {
-        icon: <ChefHat className="h-4 w-4 text-emerald-300" />,
+        icon: <ChefHat className="h-4 w-4 text-accent-300" />,
         text: "Daily, weekly, monthly & category revenue analytics with downloadable CSV reports",
       },
     ],
   },
   admin: {
     badge: "Super Admin Command Center",
-    gradient: "from-hq-700 via-hq-600 to-slate-900",
-    accentText: "text-indigo-300",
+    gradient: "from-hq-600 via-hq-700 to-brand-900",
+    accentText: "text-accent-300",
     icon: <ShieldCheck className="h-6 w-6 text-white" />,
     headline:
       "Centralized governance across every campus food establishment.",
     highlights: [
       {
-        icon: <ShieldCheck className="h-4 w-4 text-indigo-300" />,
+        icon: <ShieldCheck className="h-4 w-4 text-accent-300" />,
         text: "Role-based access control, establishment lifecycle control & manager assignments",
       },
       {
-        icon: <Sparkles className="h-4 w-4 text-indigo-300" />,
+        icon: <Sparkles className="h-4 w-4 text-accent-300" />,
         text: "Cross-establishment revenue comparisons, customer retention & financial telemetry",
       },
       {
-        icon: <Clock className="h-4 w-4 text-indigo-300" />,
+        icon: <Clock className="h-4 w-4 text-accent-300" />,
         text: "Tamper-evident security audit logs, Gmail SMTP diagnostics & CSV reporting",
       },
     ],
@@ -126,7 +126,7 @@ function AuthShell({
   const cfg = PORTAL_HERO_CONFIG[activeTab];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
       {/* Left CampusBite V1 Gradient Hero Panel */}
       <aside
         className={`relative hidden lg:flex lg:w-5/12 xl:w-1/2 flex-col justify-between p-12 text-white bg-gradient-to-br overflow-hidden ${cfg.gradient}`}
@@ -188,7 +188,7 @@ function AuthShell({
               {cfg.icon}
             </div>
             <div>
-              <span className="font-extrabold text-slate-900 dark:text-white">
+              <span className="font-extrabold text-foreground">
                 CampusBite
               </span>
               <span className="block text-[11px] text-slate-500 dark:text-slate-400">
@@ -200,7 +200,7 @@ function AuthShell({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Link
               to="/"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-border dark:bg-card dark:text-slate-200 dark:hover:bg-slate-800"
               title="Browse Public Campus Menus"
             >
               <Store className="h-3.5 w-3.5 text-accent-500" />
@@ -221,7 +221,7 @@ function AuthShell({
 
             <nav
               aria-label="Portal Role Switcher"
-              className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+              className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold shadow-2xs dark:border-border dark:bg-card"
             >
               <Link
                 to="/login/customer"
@@ -259,7 +259,7 @@ function AuthShell({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-slate-600 hover:bg-slate-100 dark:border-border dark:bg-card dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {theme === "dark" ? (
                 <Sun className="h-4 w-4" />
@@ -278,7 +278,7 @@ function AuthShell({
           className="mx-auto my-8 w-full max-w-md"
         >
           <div className="mb-6">
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
               {title}
             </h2>
             <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
@@ -286,7 +286,7 @@ function AuthShell({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+          <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-soft text-card-foreground">
             {children}
           </div>
         </motion.main>
@@ -430,7 +430,7 @@ export function CustomerLoginPage() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="yourname@gmail.com"
-                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none transition dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none transition dark:border-input dark:bg-card dark:text-slate-100"
               />
             </div>
           </div>
@@ -460,7 +460,7 @@ export function CustomerLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none transition dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none transition dark:border-input dark:bg-card dark:text-slate-100"
               />
             </div>
           </div>
@@ -514,7 +514,7 @@ export function CustomerLoginPage() {
               <span className="inline-block rounded-md bg-accent-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">
                 Gmail OTP Recovery
               </span>
-              <h3 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
+              <h3 className="mt-1 text-lg font-extrabold text-foreground">
                 Reset Customer Password
               </h3>
               <p className="text-xs text-slate-500">
@@ -543,7 +543,7 @@ export function CustomerLoginPage() {
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="yourname@gmail.com"
-                    className="h-11 flex-1 rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-800"
+                    className="h-11 flex-1 rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
                   />
                   <button
                     type="button"
@@ -569,7 +569,7 @@ export function CustomerLoginPage() {
                     setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
                   }
                   placeholder="Enter 6-digit code"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 font-mono tracking-widest dark:border-slate-700 dark:bg-slate-800"
+                  className="h-11 w-full rounded-xl border border-slate-200 px-3 font-mono tracking-widest dark:border-input dark:bg-muted"
                 />
               </div>
 
@@ -584,7 +584,7 @@ export function CustomerLoginPage() {
                   value={resetNewPassword}
                   onChange={(e) => setResetNewPassword(e.target.value)}
                   placeholder="Enter new password"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-800"
+                  className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
                 />
               </div>
 
@@ -793,7 +793,7 @@ export function CustomerRegisterPage() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Aarav Mehta"
-            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
           />
         </div>
 
@@ -811,7 +811,7 @@ export function CustomerRegisterPage() {
                 setOtpVerified(false);
               }}
               placeholder="yourname@gmail.com"
-              className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 flex-1 rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
             <button
               type="button"
@@ -876,7 +876,7 @@ export function CustomerRegisterPage() {
                   setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
                 }
                 placeholder="Enter 6-digit OTP"
-                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 font-mono text-sm tracking-widest text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3 font-mono text-sm tracking-widest text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
               />
             </div>
             <button
@@ -886,7 +886,7 @@ export function CustomerRegisterPage() {
               className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
                 otpVerified
                   ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  : "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-input dark:bg-muted dark:text-slate-200"
               } disabled:opacity-50`}
             >
               <CheckCircle2
@@ -915,7 +915,7 @@ export function CustomerRegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Min 8 characters"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
           </div>
           <div>
@@ -929,7 +929,7 @@ export function CustomerRegisterPage() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repeat password"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
           </div>
         </div>
@@ -1013,7 +1013,7 @@ export function ManagerLoginPage() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="manager@establishment.com"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 focus:border-ops-600 focus:ring-4 focus:ring-ops-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-ops-600 focus:ring-4 focus:ring-ops-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
           </div>
         </div>
@@ -1030,7 +1030,7 @@ export function ManagerLoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 focus:border-ops-600 focus:ring-4 focus:ring-ops-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-ops-600 focus:ring-4 focus:ring-ops-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
           </div>
         </div>
@@ -1096,7 +1096,7 @@ export function AdminLoginPage() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="admin@campusbite.com"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 focus:border-hq-600 focus:ring-4 focus:ring-hq-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-hq-600 focus:ring-4 focus:ring-hq-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
           </div>
         </div>
@@ -1113,7 +1113,7 @@ export function AdminLoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm text-slate-900 focus:border-hq-600 focus:ring-4 focus:ring-hq-500/15 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-hq-600 focus:ring-4 focus:ring-hq-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
             />
           </div>
         </div>

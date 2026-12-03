@@ -1,71 +1,215 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Merriweather:wght@400;700&family=Outfit:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
-/* Class-based dark mode (toggled via <html class="dark">) matching CampusBite V1 */
+/* Class-based dark mode (toggled via <html class="dark">) */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+:root {
+  --card: #ffffff;
+  --ring: #d87943;
+  --input: #e5e7eb;
+  --muted: #f3f4f6;
+  --accent: #eeeeee;
+  --border: #e5e7eb;
+  --radius: 0.75rem;
+  --chart-1: #5f8787;
+  --chart-2: #e78a53;
+  --chart-3: #fbcb97;
+  --chart-4: #888888;
+  --chart-5: #999999;
+  --popover: #ffffff;
+  --primary: #d87943;
+  --sidebar: #f3f4f6;
+  --spacing: 0.25rem;
+  --font-mono: JetBrains Mono, ui-monospace, monospace;
+  --font-sans: Outfit, ui-sans-serif, sans-serif, system-ui;
+  --secondary: #527575;
+  --background: #ffffff;
+  --font-serif: Merriweather, ui-serif, serif;
+  --foreground: #111827;
+  --destructive: #ef4444;
+  --shadow-blur: 4px;
+  --shadow-color: #000000;
+  --sidebar-ring: #d87943;
+  --shadow-spread: 0px;
+  --letter-spacing: 0rem;
+  --shadow-opacity: 0.05;
+  --sidebar-accent: #ffffff;
+  --sidebar-border: #e5e7eb;
+  --card-foreground: #111827;
+  --shadow-offset-x: 0px;
+  --shadow-offset-y: 1px;
+  --sidebar-primary: #d87943;
+  --muted-foreground: #6b7280;
+  --accent-foreground: #111827;
+  --popover-foreground: #111827;
+  --primary-foreground: #ffffff;
+  --sidebar-foreground: #111827;
+  --secondary-foreground: #ffffff;
+  --destructive-foreground: #fafafa;
+  --sidebar-accent-foreground: #111827;
+  --sidebar-primary-foreground: #ffffff;
+}
 
-  /* CampusBite V1 Brand Palette: Deep Navy Primary (#0e1c33 - #2f5d9c) */
-  --color-brand-50: #eef4fb;
-  --color-brand-100: #d6e3f3;
-  --color-brand-200: #adc6e6;
-  --color-brand-300: #7ca2d3;
-  --color-brand-400: #4c7bbb;
-  --color-brand-500: #2f5d9c;
-  --color-brand-600: #24497e;
-  --color-brand-700: #1e3a5f;
-  --color-brand-800: #15294a;
-  --color-brand-900: #0e1c33;
+.dark {
+  --card: #121212;
+  --ring: #e78a53;
+  --input: #222222;
+  --muted: #222222;
+  --accent: #333333;
+  --border: #222222;
+  --radius: 0.75rem;
+  --chart-1: #5f8787;
+  --chart-2: #e78a53;
+  --chart-3: #fbcb97;
+  --chart-4: #888888;
+  --chart-5: #999999;
+  --popover: #121113;
+  --primary: #e78a53;
+  --sidebar: #121212;
+  --spacing: 0.25rem;
+  --font-mono: JetBrains Mono, ui-monospace, monospace;
+  --font-sans: Outfit, ui-sans-serif, sans-serif, system-ui;
+  --secondary: #5f8787;
+  --background: #121113;
+  --font-serif: Merriweather, ui-serif, serif;
+  --foreground: #c1c1c1;
+  --destructive: #5f8787;
+  --shadow-blur: 4px;
+  --shadow-color: #000000;
+  --sidebar-ring: #e78a53;
+  --shadow-spread: 0px;
+  --letter-spacing: 0rem;
+  --shadow-opacity: 0.05;
+  --sidebar-accent: #333333;
+  --sidebar-border: #222222;
+  --card-foreground: #c1c1c1;
+  --shadow-offset-x: 0px;
+  --shadow-offset-y: 1px;
+  --sidebar-primary: #e78a53;
+  --muted-foreground: #888888;
+  --accent-foreground: #c1c1c1;
+  --popover-foreground: #c1c1c1;
+  --primary-foreground: #121113;
+  --sidebar-foreground: #c1c1c1;
+  --secondary-foreground: #121113;
+  --destructive-foreground: #121113;
+  --sidebar-accent-foreground: #c1c1c1;
+  --sidebar-primary-foreground: #121113;
+}
 
-  /* CampusBite V1 Vibrant Orange Accent (#f97316 - #c2410c) */
-  --color-accent-50: #fff7ed;
-  --color-accent-100: #ffedd5;
-  --color-accent-200: #fed7aa;
-  --color-accent-300: #fdba74;
-  --color-accent-400: #fb923c;
-  --color-accent-500: #f97316;
-  --color-accent-600: #ea580c;
-  --color-accent-700: #c2410c;
+@theme inline {
+  --color-card: var(--card);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-radius: var(--radius);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-sidebar: var(--sidebar);
+  --color-spacing: var(--spacing);
+  --color-font-mono: var(--font-mono);
+  --color-font-sans: var(--font-sans);
+  --color-secondary: var(--secondary);
+  --color-background: var(--background);
+  --color-font-serif: var(--font-serif);
+  --color-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-shadow-blur: var(--shadow-blur);
+  --color-shadow-color: var(--shadow-color);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-shadow-spread: var(--shadow-spread);
+  --color-letter-spacing: var(--letter-spacing);
+  --color-shadow-opacity: var(--shadow-opacity);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-card-foreground: var(--card-foreground);
+  --color-shadow-offset-x: var(--shadow-offset-x);
+  --color-shadow-offset-y: var(--shadow-offset-y);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
 
-  /* Manager Portal Identity: Teal / Emerald (#0d9488 - #115e59) */
-  --color-ops-500: #0d9488;
-  --color-ops-600: #0f766e;
-  --color-ops-700: #115e59;
+  /* Fonts */
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
 
-  /* Admin Portal Identity: Indigo / Violet (#6366f1 - #4338ca) */
-  --color-hq-500: #6366f1;
-  --color-hq-600: #4f46e5;
-  --color-hq-700: #4338ca;
+  /* Brand & Accent Token Mapping for Existing Utilities */
+  --color-brand-50: #f2f6f6;
+  --color-brand-100: #dce7e7;
+  --color-brand-200: #b8cfcf;
+  --color-brand-300: #8fb2b2;
+  --color-brand-400: #6f9797;
+  --color-brand-500: #5f8787;
+  --color-brand-600: #527575;
+  --color-brand-700: #456363;
+  --color-brand-800: #334a4a;
+  --color-brand-900: #121113;
 
-  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.06);
-  --shadow-lift: 0 8px 30px rgb(15 23 42 / 0.12);
+  --color-accent-50: #fdf4ee;
+  --color-accent-100: #fbe4d5;
+  --color-accent-200: #f7c7a9;
+  --color-accent-300: #fbcb97;
+  --color-accent-400: #e78a53;
+  --color-accent-500: #d87943;
+  --color-accent-600: #c26532;
+  --color-accent-700: #9f5025;
+
+  /* Manager Portal Identity: Muted Teal (#5f8787 - #3d5959) */
+  --color-ops-500: #5f8787;
+  --color-ops-600: #527575;
+  --color-ops-700: #3d5959;
+
+  /* Admin Portal Identity: Terracotta Primary (#e78a53 - #b86232) */
+  --color-hq-500: #e78a53;
+  --color-hq-600: #d87943;
+  --color-hq-700: #b86232;
+
+  --shadow-soft: 0 1px 4px rgb(0 0 0 / 0.05), 0 4px 16px rgb(0 0 0 / 0.04);
+  --shadow-lift: 0 10px 28px rgb(0 0 0 / 0.14);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    letter-spacing: var(--letter-spacing);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 font-sans dark:bg-slate-950 dark:text-slate-100;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
     overflow-x: hidden;
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent-500;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
 @layer utilities {
   .bg-grid {
-    background-image: radial-gradient(rgb(148 163 184 / 0.28) 1px, transparent 1px);
+    background-image: radial-gradient(color-mix(in srgb, var(--muted-foreground) 30%, transparent) 1px, transparent 1px);
     background-size: 22px 22px;
   }
 
@@ -93,10 +237,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--border);
   border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: var(--accent);
 }

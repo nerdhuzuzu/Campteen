@@ -33,7 +33,7 @@ function RequireV2Auth({
 
   if (isLoadingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-background text-xs font-semibold text-muted-foreground">
         Verifying session…
       </div>
     );

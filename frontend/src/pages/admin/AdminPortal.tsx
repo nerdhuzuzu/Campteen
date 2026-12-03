@@ -451,7 +451,7 @@ export function AdminPortal() {
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <span className="font-display text-base font-bold text-slate-900 dark:text-white">
+            <span className="font-display text-base font-bold text-foreground">
               CampusBite
             </span>
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-hq-600">
@@ -485,7 +485,7 @@ export function AdminPortal() {
       <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
         <div className="flex items-center justify-between px-3 py-2">
           <div className="truncate">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+            <p className="truncate text-sm font-semibold text-foreground">
               {user?.fullName}
             </p>
             <p className="truncate text-xs text-slate-500">{user?.email}</p>
@@ -507,9 +507,9 @@ export function AdminPortal() {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="flex min-h-screen bg-background text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
+      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
         <SidebarContent />
       </aside>
 
@@ -520,7 +520,7 @@ export function AdminPortal() {
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-white dark:bg-slate-900">
+          <aside className="relative z-10 w-64 bg-card">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
@@ -535,7 +535,7 @@ export function AdminPortal() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-card/90 px-4 backdrop-blur-md sm:px-6 border-border">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -548,7 +548,7 @@ export function AdminPortal() {
             <span className="inline-flex items-center gap-2 rounded-full bg-hq-500/10 px-3 py-1 text-xs font-semibold text-hq-600 dark:text-indigo-400">
               Super Admin Access
             </span>
-            <h1 className="hidden sm:block font-display text-sm font-extrabold text-slate-900 dark:text-white">
+            <h1 className="hidden sm:block font-display text-sm font-extrabold text-foreground">
               {navButtons.find((n) => n.id === tab)?.label}
             </h1>
           </div>
@@ -595,11 +595,11 @@ export function AdminPortal() {
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
           {/* Primary Platform KPI Strip */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Establishments
               </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
                 {summary?.activeEstablishments ?? 0}{" "}
                 <span className="text-sm font-medium text-slate-400">
                   / {summary?.totalEstablishments ?? 0}
@@ -609,11 +609,11 @@ export function AdminPortal() {
                 Suspended: {summary?.suspendedEstablishments ?? 0}
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Customers
               </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
                 {summary?.totalCustomers ?? 0}
               </p>
               <span className="text-[11px] text-slate-500">
@@ -621,29 +621,29 @@ export function AdminPortal() {
                 {summary?.newCustomers30d ?? 0}
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Managers
               </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
                 {summary?.totalManagers ?? 0}
               </p>
               <span className="text-[11px] text-slate-500">
                 Avg Completion: ~{summary?.avgCompletionMinutes ?? 12}m
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Total Orders
               </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
                 {summary?.totalOrders ?? 0}
               </p>
               <span className="text-[11px] text-slate-500">
                 AOV: {formatINR(summary?.averageOrderValue ?? 0)}
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-soft">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Verified GMV
               </span>
@@ -662,9 +662,9 @@ export function AdminPortal() {
           {tab === "overview" && (
             <div className="space-y-6">
               {/* Filter & CSV Export Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
                 <div>
-                  <h2 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-sm font-extrabold text-foreground">
                     Platform-Wide Financial, Establishment & Customer Analytics
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -675,7 +675,7 @@ export function AdminPortal() {
                   <select
                     value={filterCanteenId}
                     onChange={(e) => setFilterCanteenId(e.target.value)}
-                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                   >
                     <option value="">All Establishments</option>
                     {establishments.map((e) => (
@@ -721,15 +721,15 @@ export function AdminPortal() {
 
               {/* Financial & Operational KPIs */}
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Weekly Revenue
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  <p className="mt-1 font-display text-base font-extrabold text-foreground">
                     {formatINR(summary?.weeklyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Monthly Revenue
                   </span>
@@ -737,23 +737,23 @@ export function AdminPortal() {
                     {formatINR(summary?.monthlyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Annual Revenue
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  <p className="mt-1 font-display text-base font-extrabold text-foreground">
                     {formatINR(summary?.annualRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Avg Customer Spend
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  <p className="mt-1 font-display text-base font-extrabold text-foreground">
                     {formatINR(summary?.avgCustomerSpend ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Wallet Top-Ups
                   </span>
@@ -761,7 +761,7 @@ export function AdminPortal() {
                     {formatINR(summary?.walletTopUpsTotal ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                   <span className="text-[10px] font-bold uppercase text-slate-400">
                     Cancel / Reject Rate
                   </span>
@@ -774,8 +774,8 @@ export function AdminPortal() {
 
               {/* Charts: Establishment Revenue Comparison & Financial Trends */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Establishment Revenue Comparison
                   </h3>
                   <div className="mt-4 h-64">
@@ -795,7 +795,7 @@ export function AdminPortal() {
                           <Tooltip />
                           <Bar
                             dataKey="revenue"
-                            fill="#4f46e5"
+                            fill="#e78a53"
                             radius={[8, 8, 0, 0]}
                           />
                         </BarChart>
@@ -804,8 +804,8 @@ export function AdminPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
                     Platform Daily Financial Trend
                   </h3>
                   <div className="mt-4 h-64">
@@ -823,7 +823,7 @@ export function AdminPortal() {
                           <Line
                             type="monotone"
                             dataKey="revenue"
-                            stroke="#4f46e5"
+                            stroke="#5f8787"
                             strokeWidth={2.5}
                             dot={{ r: 3 }}
                           />
@@ -838,10 +838,10 @@ export function AdminPortal() {
 
           {/* TAB: ESTABLISHMENT MANAGEMENT */}
           {(tab === "establishments" || tab === "overview") && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-soft">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-6 py-4">
+            <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-soft">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-6 py-4">
                 <div>
-                  <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-base font-extrabold text-foreground">
                     Registered Campus Establishments ({establishments.length})
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -853,7 +853,7 @@ export function AdminPortal() {
               {establishments.length === 0 ? (
                 <div className="p-14 text-center">
                   <Store className="mx-auto h-9 w-9 text-slate-300" />
-                  <h3 className="mt-3 font-display text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="mt-3 font-display text-sm font-bold text-foreground">
                     No establishments registered
                   </h3>
                   <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
@@ -863,7 +863,7 @@ export function AdminPortal() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <thead className="border-b border-border bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       <tr>
                         <th className="px-5 py-3.5">Establishment</th>
                         <th className="px-4 py-3.5">Category</th>
@@ -874,14 +874,14 @@ export function AdminPortal() {
                         <th className="px-5 py-3.5 text-right">Governance</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    <tbody className="divide-y divide-border">
                       {establishments.map((est) => (
                         <tr
                           key={est.id}
                           className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                         >
                           <td className="px-5 py-3.5">
-                            <p className="font-display font-extrabold text-slate-900 dark:text-white">
+                            <p className="font-display font-extrabold text-foreground">
                               {est.name}
                             </p>
                             <p className="text-[11px] text-slate-500">
@@ -895,7 +895,7 @@ export function AdminPortal() {
                           <td className="px-4 py-3.5">
                             {est.manager_name ? (
                               <div>
-                                <p className="font-bold text-slate-900 dark:text-white">
+                                <p className="font-bold text-foreground">
                                   {est.manager_name}
                                 </p>
                                 <p className="text-[11px] text-slate-500">
@@ -915,7 +915,7 @@ export function AdminPortal() {
                             </p>
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className="font-bold text-slate-900 dark:text-white">
+                            <span className="font-bold text-foreground">
                               {est.menu_items_count} dishes
                             </span>{" "}
                             • {est.total_orders} orders (
@@ -1001,8 +1001,8 @@ export function AdminPortal() {
 
           {/* TAB: MANAGERS */}
           {tab === "managers" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Canteen Managers ({managers.length})
               </h2>
               {managers.length === 0 ? (
@@ -1010,7 +1010,7 @@ export function AdminPortal() {
                   No manager accounts created yet. Click “Provision Manager” above.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                <div className="divide-y divide-border">
                   {managers.map(
                     (m: {
                       id: string;
@@ -1026,7 +1026,7 @@ export function AdminPortal() {
                         className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-xs"
                       >
                         <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
+                          <p className="font-bold text-foreground">
                             {m.full_name}
                           </p>
                           <p className="text-slate-500">
@@ -1034,7 +1034,7 @@ export function AdminPortal() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1 font-bold text-slate-800 dark:text-slate-200">
+                          <span className="rounded-lg bg-muted px-3 py-1 font-bold text-slate-800 dark:text-slate-200">
                             Assigned: {m.canteen_name || "Unassigned"}
                           </span>
                           <button
@@ -1055,9 +1055,9 @@ export function AdminPortal() {
 
           {/* TAB: CUSTOMERS */}
           {tab === "customers" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-base font-extrabold text-foreground">
                   Registered Customers ({customers.length})
                 </h2>
                 <div className="relative w-72">
@@ -1076,7 +1076,7 @@ export function AdminPortal() {
                   No customers registered yet.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                <div className="divide-y divide-border">
                   {customers.map(
                     (c: {
                       id: string;
@@ -1094,7 +1094,7 @@ export function AdminPortal() {
                         className="flex flex-wrap items-center justify-between gap-2 py-3.5 text-xs"
                       >
                         <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
+                          <p className="font-bold text-foreground">
                             {c.full_name}
                           </p>
                           <p className="text-slate-500">
@@ -1135,8 +1135,8 @@ export function AdminPortal() {
 
           {/* TAB: ORDERS */}
           {tab === "orders" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Platform Orders & Historical Snapshots ({orders.length})
               </h2>
               {orders.length === 0 ? (
@@ -1144,7 +1144,7 @@ export function AdminPortal() {
                   No orders received yet.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                <div className="divide-y divide-border text-xs">
                   {orders.map(
                     (o: {
                       id: string;
@@ -1163,7 +1163,7 @@ export function AdminPortal() {
                         className="flex flex-wrap items-center justify-between py-3.5 gap-2"
                       >
                         <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
+                          <p className="font-bold text-foreground">
                             <span className="font-mono">#{o.order_number}</span> •
                             Historical Snapshot:{" "}
                             <span className="underline text-hq-600">
@@ -1186,7 +1186,7 @@ export function AdminPortal() {
                           <span className="font-display font-extrabold">
                             {formatINR(o.total_amount)}
                           </span>
-                          <span className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 font-bold">
+                          <span className="rounded-lg bg-muted px-2.5 py-0.5 font-bold">
                             {o.payment_method} ({o.payment_status})
                           </span>
                           <span className="rounded-full bg-hq-600 px-2.5 py-0.5 font-bold text-white">
@@ -1203,8 +1203,8 @@ export function AdminPortal() {
 
           {/* TAB: MENU MONITORING */}
           {tab === "menu" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Cross-Establishment Menu Catalogue ({menuItems.length})
               </h2>
               {menuItems.length === 0 ? (
@@ -1212,7 +1212,7 @@ export function AdminPortal() {
                   No menu items published across establishments yet.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                <div className="divide-y divide-border text-xs">
                   {menuItems.map(
                     (m: {
                       id: string;
@@ -1227,7 +1227,7 @@ export function AdminPortal() {
                         className="flex items-center justify-between py-3"
                       >
                         <div>
-                          <span className="font-bold text-slate-900 dark:text-white">
+                          <span className="font-bold text-foreground">
                             {m.name}
                           </span>{" "}
                           <span className="text-slate-500">
@@ -1257,8 +1257,8 @@ export function AdminPortal() {
 
           {/* TAB: INVENTORY MONITORING */}
           {tab === "inventory" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Cross-Establishment Inventory ({inventoryItems.length})
               </h2>
               {inventoryItems.length === 0 ? (
@@ -1266,7 +1266,7 @@ export function AdminPortal() {
                   No inventory items recorded yet.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                <div className="divide-y divide-border text-xs">
                   {inventoryItems.map(
                     (inv: {
                       id: string;
@@ -1281,7 +1281,7 @@ export function AdminPortal() {
                         className="flex items-center justify-between py-3"
                       >
                         <div>
-                          <span className="font-bold text-slate-900 dark:text-white">
+                          <span className="font-bold text-foreground">
                             {inv.item_name}
                           </span>{" "}
                           <span className="text-slate-500">
@@ -1301,8 +1301,8 @@ export function AdminPortal() {
 
           {/* TAB: PAYMENTS */}
           {tab === "payments" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Financial Transactions & Snapshots ({payments.length})
               </h2>
               {payments.length === 0 ? (
@@ -1310,7 +1310,7 @@ export function AdminPortal() {
                   No payment transactions recorded yet.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                <div className="divide-y divide-border text-xs">
                   {payments.map(
                     (p: {
                       id: string;
@@ -1327,7 +1327,7 @@ export function AdminPortal() {
                         className="flex items-center justify-between py-3"
                       >
                         <div>
-                          <p className="font-mono font-bold text-slate-900 dark:text-white">
+                          <p className="font-mono font-bold text-foreground">
                             {p.transaction_ref}
                           </p>
                           <p className="text-slate-500">
@@ -1353,11 +1353,11 @@ export function AdminPortal() {
 
           {/* TAB: AUDIT LOGS */}
           {tab === "audit" && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-extrabold text-foreground">
                 Tamper-Evident Security Audit Trail ({auditLogs.length})
               </h2>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs max-h-[540px] overflow-y-auto">
+              <div className="divide-y divide-border text-xs max-h-[540px] overflow-y-auto">
                 {auditLogs.map(
                   (log: {
                     id: string;
@@ -1373,7 +1373,7 @@ export function AdminPortal() {
                       className="flex items-center justify-between py-3"
                     >
                       <div>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                        <span className="font-mono font-bold text-foreground">
                           [{log.action}]
                         </span>{" "}
                         <span className="font-semibold text-slate-600 dark:text-slate-400">
@@ -1403,11 +1403,11 @@ export function AdminPortal() {
           {/* TAB: OTP & PLATFORM CONFIGURATION DIAGNOSTICS */}
           {tab === "settings" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <Mail className="h-5 w-5 text-hq-600" />
-                    <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                    <h2 className="font-display text-base font-extrabold text-foreground">
                       Gmail SMTP Email OTP Diagnostics
                     </h2>
                   </div>
@@ -1423,11 +1423,11 @@ export function AdminPortal() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
                     <span className="block text-[10px] font-bold uppercase text-slate-400">
                       SMTP Connection Status
                     </span>
-                    <span className="mt-1 block font-bold text-slate-900 dark:text-white">
+                    <span className="mt-1 block font-bold text-foreground">
                       {otpDiag?.email?.connectionVerified === true
                         ? "VERIFIED (STARTTLS)"
                         : otpDiag?.email?.connectionVerified === false
@@ -1437,15 +1437,15 @@ export function AdminPortal() {
                             : "NOT CONFIGURED"}
                     </span>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
                     <span className="block text-[10px] font-bold uppercase text-slate-400">
                       Last Delivery Attempt Status
                     </span>
-                    <span className="mt-1 block font-mono font-bold text-slate-900 dark:text-white">
+                    <span className="mt-1 block font-mono font-bold text-foreground">
                       {otpDiag?.email?.lastDeliveryStatus || "NO_ATTEMPTS_YET"}
                     </span>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
                     <span className="block text-[10px] font-bold uppercase text-slate-400">
                       Provider Error Category
                     </span>
@@ -1453,11 +1453,11 @@ export function AdminPortal() {
                       {otpDiag?.email?.providerErrorCategory || "NONE"}
                     </span>
                   </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
                     <span className="block text-[10px] font-bold uppercase text-slate-400">
                       SMTP Host & Port
                     </span>
-                    <span className="mt-1 block font-mono font-bold text-slate-900 dark:text-white">
+                    <span className="mt-1 block font-mono font-bold text-foreground">
                       {otpDiag?.email?.host || "smtp.gmail.com"}:
                       {otpDiag?.email?.port || 587}
                     </span>
@@ -1502,11 +1502,11 @@ export function AdminPortal() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-soft space-y-4">
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <Phone className="h-5 w-5 text-slate-400" />
-                    <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                    <h2 className="font-display text-base font-extrabold text-foreground">
                       Mobile SMS OTP Status
                     </h2>
                   </div>
@@ -1518,7 +1518,7 @@ export function AdminPortal() {
                   {otpDiag?.sms?.message ||
                     "Mobile SMS OTP verification is disabled. Gmail SMTP Email OTP is the sole active customer verification method."}
                 </p>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1 border border-slate-200 dark:border-slate-800">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1 border border-border">
                   <p>
                     • Active Channel: <strong>EMAIL ONLY (Gmail SMTP)</strong>
                   </p>
@@ -1542,8 +1542,8 @@ export function AdminPortal() {
       {/* MODAL: CREATE / EDIT ESTABLISHMENT */}
       {estModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <h2 className="font-display text-base font-extrabold text-foreground">
               {editingEst
                 ? `Edit / Rename Establishment — ${editingEst.name}`
                 : "Create New Campus Establishment"}
@@ -1580,7 +1580,7 @@ export function AdminPortal() {
                         type: e.target.value as EstablishmentRecord["type"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                   >
                     <option value="CANTEEN">CANTEEN</option>
                     <option value="CAFE">CAFE</option>
@@ -1677,7 +1677,7 @@ export function AdminPortal() {
                     onChange={(e) =>
                       setEstForm({ ...estForm, managerId: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                   >
                     <option value="">— Unassigned —</option>
                     {managers.map(
@@ -1701,7 +1701,7 @@ export function AdminPortal() {
                         status: e.target.value as EstablishmentRecord["status"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                   >
                     <option value="ACTIVE">ACTIVE</option>
                     <option value="SUSPENDED">SUSPENDED</option>
@@ -1733,7 +1733,7 @@ export function AdminPortal() {
       {/* MODAL: SAFE DELETE ESTABLISHMENT CONFIRMATION */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl space-y-4">
             <h2 className="font-display text-base font-extrabold text-red-600">
               Delete Establishment — “{deleteTarget.name}”
             </h2>
@@ -1776,8 +1776,8 @@ export function AdminPortal() {
       {/* MODAL: CREATE & ASSIGN MANAGER */}
       {mgrModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-2xl">
-            <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl">
+            <h2 className="font-display text-base font-extrabold text-foreground">
               Provision & Assign Canteen Manager
             </h2>
             <form
@@ -1846,7 +1846,7 @@ export function AdminPortal() {
                   onChange={(e) =>
                     setMgrForm({ ...mgrForm, canteenId: e.target.value })
                   }
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5"
+                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
                 >
                   <option value="">Select establishment…</option>
                   {establishments

@@ -663,9 +663,9 @@ export function CustomerPortal() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Top Navbar (Matching CampusBite V1 StudentLayout) */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-card/95 backdrop-blur-md border-border">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
@@ -673,7 +673,7 @@ export function CustomerPortal() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <span className="text-base font-extrabold tracking-tight text-foreground">
                   CampusBite
                 </span>
                 <span className="rounded-full bg-accent-100 px-2.5 py-0.5 text-xs font-semibold text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">
@@ -722,7 +722,7 @@ export function CustomerPortal() {
               type="button"
               onClick={() => setMobileCartOpen(true)}
               aria-label="Open order tray"
-              className="relative flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+              className="relative flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-border dark:bg-card dark:text-slate-200"
             >
               <ShoppingCart className="h-4 w-4 text-accent-500" />
               <span className="hidden sm:inline">{formatINR(cartTotal)}</span>
@@ -737,7 +737,7 @@ export function CustomerPortal() {
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-slate-600 hover:bg-slate-100 dark:border-border dark:bg-card dark:text-slate-300"
             >
               {theme === "dark" ? (
                 <Sun className="h-4 w-4" />
@@ -750,7 +750,7 @@ export function CustomerPortal() {
               <div className="flex items-center gap-1.5">
                 <Link
                   to="/login/customer"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:border-border dark:bg-card dark:text-slate-200"
                 >
                   <LogIn className="h-3.5 w-3.5 text-brand-700 dark:text-accent-400" />
                   <span>Sign In</span>
@@ -829,7 +829,7 @@ export function CustomerPortal() {
         {tab === "browse" && (
           <div className="space-y-6">
             {/* CampusBite V1 Deep Navy Gradient Hero Banner */}
-            <div className="rounded-2xl bg-gradient-to-r from-brand-800 via-brand-700 to-slate-900 p-6 sm:p-8 text-white shadow-soft relative overflow-hidden">
+            <div className="rounded-2xl bg-gradient-to-r from-brand-800 via-secondary to-brand-900 p-6 sm:p-8 text-white shadow-soft relative overflow-hidden">
               <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
                 <div className="space-y-2 max-w-xl">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-500/20 border border-accent-400/30 px-3 py-0.5 text-xs font-semibold text-accent-300">
@@ -926,11 +926,11 @@ export function CustomerPortal() {
               {/* Left 8 Columns: Establishments Strip + Active Menu */}
               <div className="space-y-6 lg:col-span-8">
                 {establishments.length === 0 ? (
-                  <div className="rounded-2xl border border-slate-200/80 bg-white p-14 text-center shadow-soft dark:border-slate-800 dark:bg-slate-900">
+                  <div className="rounded-2xl border border-border bg-card p-14 text-center shadow-soft dark:border-border dark:bg-card">
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800">
                       <Store className="h-6 w-6" />
                     </div>
-                    <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
+                    <h2 className="mt-4 text-base font-bold text-foreground">
                       No active establishments registered yet
                     </h2>
                     <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
@@ -940,12 +940,12 @@ export function CustomerPortal() {
                 ) : (
                   <>
                     {/* V1 Campus Digital Twin Interactive Map + Outlet Selector */}
-                    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900 space-y-4">
+                    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft dark:border-border dark:bg-card space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2">
                             <MapPin className="h-4 w-4 text-accent-500" />
-                            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                            <h2 className="text-sm font-extrabold text-foreground">
                               Campus Digital Twin & Establishment Directory ({establishments.length})
                             </h2>
                           </div>
@@ -982,7 +982,7 @@ export function CustomerPortal() {
                               className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border px-3 py-1.5 text-left shadow-md transition hover:scale-105 ${
                                 active
                                   ? "border-accent-500 bg-brand-800 text-white z-20 ring-4 ring-accent-500/30"
-                                  : "border-slate-200 bg-white/95 text-slate-900 dark:border-slate-700 dark:bg-slate-900/95 dark:text-white"
+                                  : "border-border bg-card/95 text-slate-900 dark:border-input dark:bg-card/95 dark:text-white"
                               }`}
                             >
                               <div className="flex items-center gap-1.5">
@@ -1016,7 +1016,7 @@ export function CustomerPortal() {
                               className={`text-left rounded-2xl border p-4 transition-all ${
                                 active
                                   ? "border-accent-500 bg-brand-50/40 ring-2 ring-accent-500/20 shadow-sm dark:bg-brand-900/30"
-                                  : "border-slate-200/80 bg-white hover:border-accent-500 dark:border-slate-800 dark:bg-slate-900"
+                                  : "border-border bg-card hover:border-accent-500 dark:border-border dark:bg-card"
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -1043,7 +1043,7 @@ export function CustomerPortal() {
                                           : est.status}
                                       </span>
                                     </div>
-                                    <h3 className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+                                    <h3 className="mt-1 text-base font-extrabold text-foreground">
                                       {est.name}
                                     </h3>
                                   </div>
@@ -1086,11 +1086,11 @@ export function CustomerPortal() {
 
                     {/* Selected Establishment Menu Catalogue */}
                     {selectedEst && (
-                      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-soft space-y-5 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-soft space-y-5 dark:border-border dark:bg-card">
                         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
                           <div>
                             <div className="flex items-center gap-2">
-                              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                              <h2 className="text-lg font-extrabold text-foreground">
                                 {selectedEst.name} — Live Menu
                               </h2>
                               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
@@ -1113,7 +1113,7 @@ export function CustomerPortal() {
                                 value={menuSearch}
                                 onChange={(e) => setMenuSearch(e.target.value)}
                                 placeholder="Search dishes…"
-                                className="h-9 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs focus:border-accent-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                                className="h-9 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs focus:border-accent-500 focus:bg-white focus:outline-none dark:border-input dark:bg-muted"
                               />
                             </div>
                             {["ALL", "VEG", "NON_VEG", "VEGAN"].map((d) => (
@@ -1200,7 +1200,7 @@ export function CustomerPortal() {
                               return (
                                 <div
                                   key={item.id}
-                                  className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft transition hover:border-accent-500 dark:border-slate-800 dark:bg-slate-900"
+                                  className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-soft transition hover:border-accent-500 dark:border-border dark:bg-card"
                                 >
                                   <div className="flex gap-3.5">
                                     {item.image_url ? (
@@ -1209,7 +1209,7 @@ export function CustomerPortal() {
                                         alt={item.name}
                                         loading="lazy"
                                         onClick={() => setDetailDish(item)}
-                                        className="h-22 w-22 cursor-pointer rounded-xl object-cover shrink-0 border border-slate-100 dark:border-slate-800"
+                                        className="h-22 w-22 cursor-pointer rounded-xl object-cover shrink-0 border border-border"
                                       />
                                     ) : (
                                       <div
@@ -1339,14 +1339,14 @@ export function CustomerPortal() {
 
               {/* Right 4 Columns: Sticky Tray & Server-Validated Checkout */}
               <div className="lg:col-span-4">
-                <div className="sticky top-22 rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-soft space-y-4 dark:border-slate-800 dark:bg-slate-900">
+                <div className="sticky top-22 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-soft space-y-4 dark:border-border dark:bg-card">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-slate-800">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-50 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400">
                         <ShoppingCart className="h-4 w-4" />
                       </div>
                       <div>
-                        <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        <h2 className="text-sm font-extrabold text-foreground">
                           Your Order Tray
                         </h2>
                         <span className="block text-[11px] text-slate-500">
@@ -1447,7 +1447,7 @@ export function CustomerPortal() {
                                   | "RAZORPAY"
                               )
                             }
-                            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-semibold text-slate-800 focus:border-accent-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            className="h-11 w-full rounded-xl border border-border bg-card px-3 font-semibold text-slate-800 focus:border-accent-500 focus:outline-none dark:border-input dark:bg-muted dark:text-slate-100"
                           >
                             <option value="WALLET">
                               CampusBite Wallet ({formatINR(walletBalance)})
@@ -1470,20 +1470,20 @@ export function CustomerPortal() {
                               setSpecialInstructions(e.target.value)
                             }
                             placeholder="e.g., Less spicy, extra chutney…"
-                            className="h-11 w-full rounded-xl border border-slate-200 px-3 text-slate-800 focus:border-accent-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            className="h-11 w-full rounded-xl border border-slate-200 px-3 text-slate-800 focus:border-accent-500 focus:outline-none dark:border-input dark:bg-muted dark:text-slate-100"
                           />
                         </div>
 
                         <div className="rounded-xl bg-slate-50 p-3 space-y-1.5 text-slate-600 border border-slate-200/70 dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-300">
                           <div className="flex justify-between">
                             <span>Item Subtotal</span>
-                            <span className="font-semibold text-slate-900 dark:text-white">
+                            <span className="font-semibold text-foreground">
                               {formatINR(cartSubtotal)}
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span>GST & Kitchen Charges (5%)</span>
-                            <span className="font-semibold text-slate-900 dark:text-white">
+                            <span className="font-semibold text-foreground">
                               {formatINR(cartTax)}
                             </span>
                           </div>
@@ -1528,7 +1528,7 @@ export function CustomerPortal() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                <h1 className="text-xl font-extrabold text-foreground">
                   Live Order Tracker & Pickup Tokens ({orders.length})
                 </h1>
                 <p className="text-xs text-slate-500">
@@ -1538,9 +1538,9 @@ export function CustomerPortal() {
             </div>
 
             {orders.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-14 text-center shadow-soft dark:border-slate-800 dark:bg-slate-900">
+              <div className="rounded-2xl border border-border bg-card p-14 text-center shadow-soft dark:border-border dark:bg-card">
                 <ShoppingBag className="mx-auto h-9 w-9 text-slate-300" />
-                <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="mt-3 text-sm font-bold text-foreground">
                   No orders placed yet
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
@@ -1578,7 +1578,7 @@ export function CustomerPortal() {
                     return (
                       <div
                         key={o.id}
-                        className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft space-y-4 dark:border-slate-800 dark:bg-slate-900"
+                        className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-4 dark:border-border dark:bg-card"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5 dark:border-slate-800">
                           <div className="flex items-center gap-3.5">
@@ -1586,13 +1586,13 @@ export function CustomerPortal() {
                               <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-accent-700 dark:text-accent-300">
                                 <Ticket className="h-3 w-3" /> Pickup Token
                               </span>
-                              <span className="font-mono text-xl font-extrabold tracking-wider text-slate-900 dark:text-white">
+                              <span className="font-mono text-xl font-extrabold tracking-wider text-foreground">
                                 #{pickupToken}
                               </span>
                             </div>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                                <span className="text-sm font-extrabold text-foreground">
                                   {o.canteen_name_snapshot}
                                 </span>
                                 <span className="font-mono text-xs text-slate-400">
@@ -1683,7 +1683,7 @@ export function CustomerPortal() {
                                 </span>
                               </span>
                               <div className="flex items-center gap-3">
-                                <span className="font-bold text-slate-900 dark:text-white">
+                                <span className="font-bold text-foreground">
                                   {formatINR(it.line_total)}
                                 </span>
                                 {o.status === "COMPLETED" && (
@@ -1723,7 +1723,7 @@ export function CustomerPortal() {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
                   Personal Spending Analytics & Monthly Dining Budget
                 </h1>
                 <p className="text-xs text-slate-500">
@@ -1739,12 +1739,12 @@ export function CustomerPortal() {
                     setCustomStartDate("");
                     setCustomEndDate("");
                   }}
-                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+                  className="h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold dark:border-input dark:bg-card"
                 />
                 <button
                   type="button"
                   onClick={handleExportSpendingCsv}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-input dark:bg-card dark:text-slate-200"
                 >
                   <Download className="h-3.5 w-3.5" /> Export CSV
                 </button>
@@ -1752,7 +1752,7 @@ export function CustomerPortal() {
             </div>
 
             {/* Custom Date Range Filter */}
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-xs shadow-soft dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-4 text-xs shadow-soft dark:border-border dark:bg-card">
               <span className="font-bold text-slate-700 dark:text-slate-300">
                 Quick Period:
               </span>
@@ -1799,21 +1799,21 @@ export function CustomerPortal() {
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="h-9 rounded-xl border border-slate-200 px-2.5 dark:border-slate-700 dark:bg-slate-800"
+                  className="h-9 rounded-xl border border-slate-200 px-2.5 dark:border-input dark:bg-muted"
                 />
                 <span>to</span>
                 <input
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="h-9 rounded-xl border border-slate-200 px-2.5 dark:border-slate-700 dark:bg-slate-800"
+                  className="h-9 rounded-xl border border-slate-200 px-2.5 dark:border-input dark:bg-muted"
                 />
               </div>
             </div>
 
             {/* Spending Summary KPI Cards */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft dark:border-border dark:bg-card">
                 <span className="text-xs font-semibold uppercase text-slate-500">
                   Selected Period Spend
                 </span>
@@ -1825,11 +1825,11 @@ export function CustomerPortal() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft dark:border-border dark:bg-card">
                 <span className="text-xs font-semibold uppercase text-slate-500">
                   Current vs Previous Month
                 </span>
-                <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+                <p className="mt-2 text-2xl font-extrabold text-foreground">
                   {formatINR(spending?.summary?.currentMonthSpent ?? 0)}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
@@ -1838,11 +1838,11 @@ export function CustomerPortal() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft dark:border-border dark:bg-card">
                 <span className="text-xs font-semibold uppercase text-slate-500">
                   Average Order Value
                 </span>
-                <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+                <p className="mt-2 text-2xl font-extrabold text-foreground">
                   {formatINR(spending?.summary?.avgOrderValue ?? 0)}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
@@ -1851,7 +1851,7 @@ export function CustomerPortal() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft dark:border-border dark:bg-card">
                 <span className="text-xs font-semibold uppercase text-slate-500">
                   Refunds & Cancellations
                 </span>
@@ -1868,9 +1868,9 @@ export function CustomerPortal() {
 
             {/* Monthly Budget Control & Progress Bar (Section 7.2 & 7.3) */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft lg:col-span-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft lg:col-span-5 space-y-4 dark:border-border dark:bg-card">
                 <div>
-                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="text-base font-extrabold text-foreground">
                     Monthly Spending Limit ({selectedMonth})
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -1879,7 +1879,7 @@ export function CustomerPortal() {
                 </div>
 
                 {/* Progress Card */}
-                <div className="rounded-2xl bg-gradient-to-br from-brand-800 via-brand-700 to-slate-900 p-5 text-white space-y-3">
+                <div className="rounded-2xl bg-gradient-to-br from-brand-800 via-secondary to-brand-900 p-5 text-white space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-white/80">
                       Monthly Budget: {formatINR(budget?.monthlyLimit ?? 3000)}
@@ -1919,7 +1919,7 @@ export function CustomerPortal() {
                       min={0}
                       value={budgetLimitInput}
                       onChange={(e) => setBudgetLimitInput(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-800"
+                      className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold dark:border-input dark:bg-muted"
                     />
                   </div>
 
@@ -1936,7 +1936,7 @@ export function CustomerPortal() {
                           className={`h-10 rounded-xl border font-extrabold transition ${
                             alertThresholdInput === pct
                               ? "border-accent-500 bg-accent-500 text-white"
-                              : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              : "border-slate-200 bg-slate-50 text-slate-700 dark:border-input dark:bg-muted dark:text-slate-200"
                           }`}
                         >
                           {pct}%
@@ -1984,8 +1984,8 @@ export function CustomerPortal() {
 
               {/* Charts: Daily Trend & Outlet/Category Breakdown */}
               <div className="space-y-6 lg:col-span-7">
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft space-y-4 dark:border-slate-800 dark:bg-slate-900">
-                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4 dark:border-border dark:bg-card">
+                  <h2 className="text-base font-extrabold text-foreground">
                     Daily Spending Trend ({selectedMonth})
                   </h2>
                   {(spending?.dailyBreakdown ?? []).length === 0 ? (
@@ -2002,7 +2002,7 @@ export function CustomerPortal() {
                           <Line
                             type="monotone"
                             dataKey="amount"
-                            stroke="#f97316"
+                            stroke="#e78a53"
                             strokeWidth={2.5}
                           />
                         </LineChart>
@@ -2012,8 +2012,8 @@ export function CustomerPortal() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft space-y-3 dark:border-slate-800 dark:bg-slate-900">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3 dark:border-border dark:bg-card">
+                    <h3 className="text-sm font-extrabold text-foreground">
                       Spending by Establishment
                     </h3>
                     {(spending?.establishmentSpending ?? []).length === 0 ? (
@@ -2029,7 +2029,7 @@ export function CustomerPortal() {
                             <Tooltip />
                             <Bar
                               dataKey="amount"
-                              fill="#1e3a5f"
+                              fill="#5f8787"
                               radius={[6, 6, 0, 0]}
                             />
                           </BarChart>
@@ -2038,8 +2038,8 @@ export function CustomerPortal() {
                     )}
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft space-y-3 dark:border-slate-800 dark:bg-slate-900">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3 dark:border-border dark:bg-card">
+                    <h3 className="text-sm font-extrabold text-foreground">
                       Category-Wise Spending
                     </h3>
                     {(spending?.categorySpending ?? []).length === 0 ? (
@@ -2055,7 +2055,7 @@ export function CustomerPortal() {
                             <Tooltip />
                             <Bar
                               dataKey="amount"
-                              fill="#f97316"
+                              fill="#e78a53"
                               radius={[6, 6, 0, 0]}
                             />
                           </BarChart>
@@ -2069,8 +2069,8 @@ export function CustomerPortal() {
 
             {/* Top Ordered Dishes, Payment Breakdown & Historical Budget Table */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft space-y-3 dark:border-slate-800 dark:bg-slate-900">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3 dark:border-border dark:bg-card">
+                <h3 className="text-sm font-extrabold text-foreground">
                   Most Frequently Ordered Dishes
                 </h3>
                 {(spending?.topDishes ?? []).length === 0 ? (
@@ -2103,8 +2103,8 @@ export function CustomerPortal() {
                 )}
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft space-y-3 dark:border-slate-800 dark:bg-slate-900">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3 dark:border-border dark:bg-card">
+                <h3 className="text-sm font-extrabold text-foreground">
                   Payment-Method Breakdown
                 </h3>
                 {(spending?.paymentMethodBreakdown ?? []).length === 0 ? (
@@ -2135,8 +2135,8 @@ export function CustomerPortal() {
                 )}
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft space-y-3 dark:border-slate-800 dark:bg-slate-900">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3 dark:border-border dark:bg-card">
+                <h3 className="text-sm font-extrabold text-foreground">
                   Monthly Budget History
                 </h3>
                 {(spending?.monthlyHistory ?? []).length === 0 ? (
@@ -2178,8 +2178,8 @@ export function CustomerPortal() {
         {/* ================================================================= */}
         {tab === "wallet" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft space-y-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900">
-              <div className="rounded-2xl bg-gradient-to-br from-brand-800 via-brand-700 to-slate-900 p-5 text-white space-y-2">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-5 lg:col-span-4 dark:border-border dark:bg-card">
+              <div className="rounded-2xl bg-gradient-to-br from-brand-800 via-secondary to-brand-900 p-5 text-white space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-accent-300">
                     CampusBite Digital Wallet
@@ -2207,7 +2207,7 @@ export function CustomerPortal() {
                       className={`h-10 rounded-xl border font-bold transition ${
                         topupAmount === amt
                           ? "border-accent-500 bg-accent-50 text-accent-700 dark:bg-accent-500/15 dark:text-accent-300"
-                          : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          : "border-slate-200 bg-slate-50 text-slate-700 dark:border-input dark:bg-muted dark:text-slate-200"
                       }`}
                     >
                       +₹{amt}
@@ -2220,7 +2220,7 @@ export function CustomerPortal() {
                   max={25000}
                   value={topupAmount}
                   onChange={(e) => setTopupAmount(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-800"
+                  className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold dark:border-input dark:bg-muted"
                 />
                 <button
                   type="submit"
@@ -2231,8 +2231,8 @@ export function CustomerPortal() {
               </form>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft space-y-4 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4 lg:col-span-8 dark:border-border dark:bg-card">
+              <h2 className="text-base font-extrabold text-foreground">
                 Double-Entry Wallet Statement
               </h2>
               {(walletQuery.data?.ledger ?? []).length === 0 ? (
@@ -2255,7 +2255,7 @@ export function CustomerPortal() {
                         className="flex items-center justify-between py-3"
                       >
                         <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
+                          <p className="font-bold text-foreground">
                             {l.description}
                           </p>
                           <p className="text-[11px] text-slate-400">
@@ -2296,7 +2296,7 @@ export function CustomerPortal() {
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-accent-500" />
                 <div>
-                  <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                  <h1 className="text-xl font-extrabold text-foreground">
                     AI Food Recommendation Engine
                   </h1>
                   <p className="text-xs text-slate-500">
@@ -2306,7 +2306,7 @@ export function CustomerPortal() {
               </div>
 
               {(aiRecsQuery.data ?? []).length === 0 ? (
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-soft dark:border-slate-800 dark:bg-slate-900">
+                <div className="rounded-2xl border border-border bg-card p-12 text-center shadow-soft dark:border-border dark:bg-card">
                   <Sparkles className="mx-auto h-8 w-8 text-slate-300" />
                   <p className="mt-2 text-sm font-bold">
                     No active dishes to recommend yet
@@ -2320,7 +2320,7 @@ export function CustomerPortal() {
                   {(aiRecsQuery.data ?? []).map((rec) => (
                     <div
                       key={rec.id}
-                      className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft dark:border-slate-800 dark:bg-slate-900"
+                      className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-soft dark:border-border dark:bg-card"
                     >
                       <div>
                         <div className="flex items-center justify-between">
@@ -2329,7 +2329,7 @@ export function CustomerPortal() {
                             {formatINR(rec.price)}
                           </span>
                         </div>
-                        <h3 className="mt-2 text-base font-bold text-slate-900 dark:text-white">
+                        <h3 className="mt-2 text-base font-bold text-foreground">
                           {rec.name}
                         </h3>
                         <p className="text-xs font-semibold text-slate-500">
@@ -2367,8 +2367,8 @@ export function CustomerPortal() {
 
             {/* Right 5 Cols: CampusBite AI Chat Panel */}
             <div className="lg:col-span-5">
-              <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lift dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex items-center gap-2.5 border-b border-slate-200 bg-gradient-to-r from-brand-800 via-brand-700 to-slate-900 px-4 py-3.5 text-white">
+              <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-lift dark:border-border dark:bg-card">
+                <div className="flex items-center gap-2.5 border-b border-slate-200 bg-gradient-to-r from-brand-800 via-secondary to-brand-900 px-4 py-3.5 text-white">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
                     <Bot className="h-5 w-5 text-accent-400" />
                   </div>
@@ -2392,7 +2392,7 @@ export function CustomerPortal() {
                       key={q}
                       type="button"
                       onClick={(e) => void handleAskAi(e, q)}
-                      className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-accent-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      className="shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-accent-500 dark:border-input dark:bg-muted dark:text-slate-200"
                     >
                       {q}
                     </button>
@@ -2420,7 +2420,7 @@ export function CustomerPortal() {
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
                     placeholder="Ask about available food or order status…"
-                    className="h-11 flex-1 rounded-xl border border-slate-200 px-3.5 text-xs focus:border-accent-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    className="h-11 flex-1 rounded-xl border border-slate-200 px-3.5 text-xs focus:border-accent-500 focus:outline-none dark:border-input dark:bg-muted"
                   />
                   <button
                     type="submit"
@@ -2440,10 +2440,10 @@ export function CustomerPortal() {
         {/* ================================================================= */}
         {tab === "profile" && (
           <div className="mx-auto max-w-3xl">
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft space-y-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-5 dark:border-border dark:bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="text-lg font-extrabold text-foreground">
                     Customer Account & Dietary Preferences
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -2476,7 +2476,7 @@ export function CustomerPortal() {
                       type="text"
                       value={profileName}
                       onChange={(e) => setProfileName(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-800"
+                      className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
                     />
                   </div>
                 </div>
@@ -2502,7 +2502,7 @@ export function CustomerPortal() {
                       value={profilePhone}
                       onChange={(e) => setProfilePhone(e.target.value)}
                       placeholder="Optional (+919876543210)"
-                      className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-800"
+                      className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
                     />
                   </div>
                 </div>
@@ -2519,7 +2519,7 @@ export function CustomerPortal() {
                           e.target.value as "VEG" | "NON_VEG" | "VEGAN" | "EGG"
                         )
                       }
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800"
+                      className="h-11 w-full rounded-xl border border-border bg-card px-3 dark:border-input dark:bg-muted"
                     >
                       <option value="VEG">Vegetarian</option>
                       <option value="NON_VEG">Non-Vegetarian</option>
@@ -2534,7 +2534,7 @@ export function CustomerPortal() {
                     <select
                       value={prefSpice}
                       onChange={(e) => setPrefSpice(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800"
+                      className="h-11 w-full rounded-xl border border-border bg-card px-3 dark:border-input dark:bg-muted"
                     >
                       <option value="1">1 — Mild</option>
                       <option value="2">2 — Light Medium</option>
@@ -2552,7 +2552,7 @@ export function CustomerPortal() {
                       value={prefAllergies}
                       onChange={(e) => setPrefAllergies(e.target.value)}
                       placeholder="e.g., Peanuts, Lactose"
-                      className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-slate-700 dark:bg-slate-800"
+                      className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
                     />
                   </div>
                 </div>
@@ -2572,7 +2572,7 @@ export function CustomerPortal() {
       {/* Mobile Bottom Navigation Bar (Matching CampusBite V1 StudentLayout) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card/95 backdrop-blur-md md:hidden dark:border-border dark:bg-card/95"
       >
         <div className="grid grid-cols-6 h-16">
           {navItems.map(({ id, shortLabel, icon: Icon, badge }) => (
@@ -2618,7 +2618,7 @@ export function CustomerPortal() {
                 <span className="inline-block rounded-md bg-accent-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-accent-700 dark:bg-accent-500/15 dark:text-accent-300">
                   Authentication Required to Order
                 </span>
-                <h3 className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white">
+                <h3 className="mt-0.5 text-lg font-extrabold text-foreground">
                   Sign In or Register to Continue
                 </h3>
               </div>
@@ -2667,7 +2667,7 @@ export function CustomerPortal() {
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
           <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-6 shadow-lift space-y-4 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h3 className="text-base font-extrabold text-foreground">
                 Your Order Tray ({cartItemCount})
               </h3>
               <button
@@ -2692,7 +2692,7 @@ export function CustomerPortal() {
                       className="flex items-center justify-between py-2.5"
                     >
                       <div>
-                        <p className="font-bold text-slate-900 dark:text-white">
+                        <p className="font-bold text-foreground">
                           {c.name}
                         </p>
                         <p className="text-slate-500">
@@ -2750,7 +2750,7 @@ export function CustomerPortal() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-lift space-y-4 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h3 className="text-base font-extrabold text-foreground">
                 Compare Dish Prices Across Campus Establishments
               </h3>
               <button
@@ -2786,7 +2786,7 @@ export function CustomerPortal() {
               value={compareKeyword}
               onChange={(e) => setCompareKeyword(e.target.value)}
               placeholder="Type dish keyword to compare prices…"
-              className="h-11 w-full rounded-xl border border-slate-200 px-3.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="h-11 w-full rounded-xl border border-slate-200 px-3.5 text-xs dark:border-input dark:bg-muted"
             />
 
             <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto text-xs dark:divide-slate-800">
@@ -2802,7 +2802,7 @@ export function CustomerPortal() {
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-white">
+                        <span className="font-bold text-foreground">
                           {item.name}
                         </span>
                         {idx === 0 && (
@@ -2853,7 +2853,7 @@ export function CustomerPortal() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-lift space-y-4 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h3 className="text-base font-extrabold text-foreground">
                 Voice-Assisted Dish Search
               </h3>
               <button
@@ -2893,7 +2893,7 @@ export function CustomerPortal() {
                   setMenuSearch(e.target.value);
                 }}
                 placeholder="Or type spoken phrase here…"
-                className="h-11 flex-1 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-800"
+                className="h-11 flex-1 rounded-xl border border-slate-200 px-3 text-xs dark:border-input dark:bg-muted"
               />
             </div>
             <div className="flex justify-end">
@@ -2934,7 +2934,7 @@ export function CustomerPortal() {
               </span>
             </div>
             <div>
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              <h3 className="text-lg font-extrabold text-foreground">
                 {detailDish.name}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
@@ -2977,7 +2977,7 @@ export function CustomerPortal() {
       {reviewOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-lift space-y-4 dark:bg-slate-900">
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+            <h3 className="text-base font-extrabold text-foreground">
               Rate “{reviewOrder.dishName}”
             </h3>
             <form onSubmit={handleSubmitReview} className="space-y-3 text-xs">
@@ -3002,7 +3002,7 @@ export function CustomerPortal() {
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 placeholder="Share your feedback on taste, portion, and speed…"
-                className="w-full rounded-xl border border-slate-200 p-3 dark:border-slate-700 dark:bg-slate-800"
+                className="w-full rounded-xl border border-slate-200 p-3 dark:border-input dark:bg-muted"
               />
               <div className="flex justify-end gap-2">
                 <button

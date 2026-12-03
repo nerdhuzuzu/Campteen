@@ -129,7 +129,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
       aria-modal="true"
       aria-labelledby="share-campusbite-heading"
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-lift dark:border-slate-800 dark:bg-slate-900">
+      <div className="relative w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-lift text-card-foreground">
         {/* Close Button */}
         <button
           type="button"
@@ -150,7 +150,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
           </span>
           <h2
             id="share-campusbite-heading"
-            className="mt-2 text-xl font-extrabold tracking-tight text-slate-900 dark:text-white"
+            className="mt-2 text-xl font-extrabold tracking-tight text-foreground"
           >
             Share CampusBite
           </h2>
@@ -163,7 +163,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
         <div className="mt-5 flex flex-col items-center">
           <div
             ref={qrWrapperRef}
-            className="rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-inner"
+            className="rounded-2xl border-2 border-border bg-card p-5 shadow-inner"
           >
             <QRCodeCanvas
               value={publicUrl}
@@ -171,7 +171,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
               level="H"
               marginSize={2}
               bgColor="#FFFFFF"
-              fgColor="#0E1C33"
+              fgColor="#121113"
             />
           </div>
         </div>
@@ -181,7 +181,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
           <button
             type="button"
             onClick={handleNativeShare}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:border-input dark:bg-muted dark:text-slate-100"
           >
             <Share2 className="h-4 w-4 text-accent-500" />
             Native Share
