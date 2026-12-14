@@ -11,96 +11,131 @@ import {
   CheckCircle2,
   Share2,
   Clock,
-  Sparkles,
   Store,
   CreditCard,
+  Ticket,
+  ClipboardList,
   AlertCircle,
+  Loader2,
   Sun,
   Moon,
   X,
 } from "lucide-react";
-import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import { apiV2 } from "@/lib/api";
 import { useV2Store } from "@/stores/v2Store";
 import { ShareQrModal } from "@/components/ShareQrModal";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 type PortalRoleTab = "customer" | "manager" | "admin";
 
 const PORTAL_HERO_CONFIG: Record<
   PortalRoleTab,
   {
+    eyebrow: string;
     badge: string;
-    gradient: string;
-    accentText: string;
+    dotClass: string;
+    iconBgClass: string;
     icon: ReactNode;
     headline: string;
-    highlights: Array<{ icon: ReactNode; text: string }>;
+    subtext: string;
+    footerLeft: string;
+    footerRight: string;
+    highlights: Array<{ code: string; icon: ReactNode; text: string }>;
   }
 > = {
   customer: {
-    badge: "Customer Dining Portal",
-    gradient: "from-secondary via-brand-800 to-brand-900",
-    accentText: "text-accent-300",
-    icon: <UtensilsCrossed className="h-6 w-6 text-white" />,
-    headline:
-      "Skip the counter queue. Order fresh campus meals in seconds.",
+    eyebrow: "Campus dining",
+    badge: "Customer portal",
+    dotClass: "bg-primary",
+    iconBgClass: "bg-primary text-primary-foreground",
+    icon: <UtensilsCrossed className="h-4 w-4" strokeWidth={1.75} />,
+    headline: "Fresh campus meals, picked up at the counter.",
+    subtext:
+      "Browse open canteens and cafes, pay online or via wallet, and collect your order when your ticket number is called.",
+    footerLeft: "Public menus & instant ordering",
+    footerRight: "Counter pickup tickets",
     highlights: [
       {
-        icon: <Store className="h-4 w-4 text-accent-300" />,
-        text: "Live multi-establishment menus, stock tracking & outlet pickup tokens",
+        code: "01",
+        icon: <Store className="h-4 w-4 text-primary" strokeWidth={1.5} />,
+        text: "Live menus, stock availability, and prep times across active campus outlets",
       },
       {
-        icon: <Sparkles className="h-4 w-4 text-accent-300" />,
-        text: "AI-powered food recommendations, personal spending analytics & monthly budget limits",
+        code: "02",
+        icon: <Ticket className="h-4 w-4 text-primary" strokeWidth={1.5} />,
+        text: "Real-time order progress with a clear pickup ticket number at checkout",
       },
       {
-        icon: <CreditCard className="h-4 w-4 text-accent-300" />,
-        text: "Server-verified checkout, digital wallet ledger & real-time kitchen tracking",
+        code: "03",
+        icon: <CreditCard className="h-4 w-4 text-primary" strokeWidth={1.5} />,
+        text: "Razorpay checkout, campus wallet ledger, and monthly dining budget tracking",
       },
     ],
   },
   manager: {
-    badge: "Outlet Operations Console",
-    gradient: "from-ops-600 via-ops-700 to-brand-900",
-    accentText: "text-accent-300",
-    icon: <ChefHat className="h-6 w-6 text-white" />,
-    headline:
-      "Real-time kitchen display, smart inventory & sales intelligence.",
+    eyebrow: "Outlet operations",
+    badge: "Manager console",
+    dotClass: "bg-secondary",
+    iconBgClass: "bg-secondary text-secondary-foreground",
+    icon: <ChefHat className="h-4 w-4" strokeWidth={1.75} />,
+    headline: "Kitchen dispatch, live stock, and daily counter flow.",
+    subtext:
+      "Manage your assigned canteen or cafe from one operational desk—accept orders, call ticket numbers, and update dish stock.",
+    footerLeft: "Assigned outlet isolation",
+    footerRight: "Socket.IO order sync",
     highlights: [
       {
-        icon: <Clock className="h-4 w-4 text-accent-300" />,
-        text: "Live Socket.IO order stream, pickup token verification & one-tap kitchen updates",
+        code: "01",
+        icon: <Clock className="h-4 w-4 text-[#7ca8a8]" strokeWidth={1.5} />,
+        text: "Real-time kitchen queue with instant accept, preparing, and ready transitions",
       },
       {
-        icon: <Sparkles className="h-4 w-4 text-accent-300" />,
-        text: "Persistent food photography, ingredient stock movements & low-stock alerts",
+        code: "02",
+        icon: <ChefHat className="h-4 w-4 text-[#7ca8a8]" strokeWidth={1.5} />,
+        text: "Live menu controls, dish photos, stock quantities, and sold-out toggles",
       },
       {
-        icon: <ChefHat className="h-4 w-4 text-accent-300" />,
-        text: "Daily, weekly, monthly & category revenue analytics with downloadable CSV reports",
+        code: "03",
+        icon: (
+          <ClipboardList className="h-4 w-4 text-[#7ca8a8]" strokeWidth={1.5} />
+        ),
+        text: "Verified daily revenue, payment status breakdown, and CSV sales exports",
       },
     ],
   },
   admin: {
-    badge: "Super Admin Command Center",
-    gradient: "from-hq-600 via-hq-700 to-brand-900",
-    accentText: "text-accent-300",
-    icon: <ShieldCheck className="h-6 w-6 text-white" />,
-    headline:
-      "Centralized governance across every campus food establishment.",
+    eyebrow: "Platform governance",
+    badge: "Administrator HQ",
+    dotClass: "bg-[#efe9de]",
+    iconBgClass: "bg-[#2a2724] text-[#efe9de] border border-[#3d3834]",
+    icon: <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />,
+    headline: "Structured oversight across every campus outlet.",
+    subtext:
+      "Provision canteens and manager accounts, audit platform transactions, and inspect service health from a single command console.",
+    footerLeft: "Environment-provisioned access",
+    footerRight: "Role-based audit logs",
     highlights: [
       {
-        icon: <ShieldCheck className="h-4 w-4 text-accent-300" />,
-        text: "Role-based access control, establishment lifecycle control & manager assignments",
+        code: "01",
+        icon: (
+          <ShieldCheck className="h-4 w-4 text-[#c1b8ac]" strokeWidth={1.5} />
+        ),
+        text: "Establishment onboarding, suspension controls, and manager role assignments",
       },
       {
-        icon: <Sparkles className="h-4 w-4 text-accent-300" />,
-        text: "Cross-establishment revenue comparisons, customer retention & financial telemetry",
+        code: "02",
+        icon: (
+          <CreditCard className="h-4 w-4 text-[#c1b8ac]" strokeWidth={1.5} />
+        ),
+        text: "Platform-wide payment verification, outlet revenue reports, and customer logs",
       },
       {
-        icon: <Clock className="h-4 w-4 text-accent-300" />,
-        text: "Tamper-evident security audit logs, Gmail SMTP diagnostics & CSV reporting",
+        code: "03",
+        icon: (
+          <ClipboardList className="h-4 w-4 text-[#c1b8ac]" strokeWidth={1.5} />
+        ),
+        text: "Immutable security audit trail, Gmail SMTP diagnostics, and CSV exports",
       },
     ],
   },
@@ -127,128 +162,135 @@ function AuthShell({
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
-      {/* Left CampusBite V1 Gradient Hero Panel */}
-      <aside
-        className={`relative hidden lg:flex lg:w-5/12 xl:w-1/2 flex-col justify-between p-12 text-white bg-gradient-to-br overflow-hidden ${cfg.gradient}`}
-      >
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-            {cfg.icon}
-          </div>
-          <div>
-            <span className="text-lg font-extrabold tracking-tight">
-              CampusBite
-            </span>
-            <span className="block text-xs text-white/75">{cfg.badge}</span>
-          </div>
+      {/* Left Warm Charcoal Brand Panel */}
+      <aside className="hidden lg:flex lg:w-5/12 xl:w-[46%] flex-col justify-between border-r border-[#2b2724] bg-[#191817] p-10 xl:p-12 text-[#efe9de]">
+        <div className="flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-3">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${cfg.iconBgClass}`}
+            >
+              {cfg.icon}
+            </div>
+            <div>
+              <span className="text-base font-medium tracking-tight text-[#efe9de]">
+                Campteen
+              </span>
+              <span className="block text-xs text-[#a69f95]">{cfg.badge}</span>
+            </div>
+          </Link>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2f2b27] bg-[#22201d] px-2.5 py-1 text-xs text-[#d6cfc4]">
+            <span className={`h-1.5 w-1.5 rounded-full ${cfg.dotClass}`} />
+            {cfg.eyebrow}
+          </span>
         </div>
 
-        <div className="relative z-10 my-auto max-w-lg">
-          <span
-            className={`inline-block text-xs font-bold uppercase tracking-widest mb-3 ${cfg.accentText}`}
-          >
-            Centralized Campus Canteen System
-          </span>
-          <h1 className="text-3xl xl:text-4xl font-extrabold leading-tight tracking-tight">
-            {cfg.headline}
-          </h1>
-          <div className="mt-8 space-y-4">
-            {cfg.highlights.map((item, idx) => (
+        <div className="my-auto max-w-md space-y-6">
+          <div className="space-y-3">
+            <h1 className="text-3xl font-semibold leading-tight tracking-tight text-[#faf7f2]">
+              {cfg.headline}
+            </h1>
+            <p className="text-sm leading-relaxed text-[#a69f95]">
+              {cfg.subtext}
+            </p>
+          </div>
+
+          <div className="divide-y divide-[#2a2623] rounded-xl border border-[#2a2623] bg-[#1f1d1b]">
+            {cfg.highlights.map((item) => (
               <div
-                key={idx}
-                className="flex items-start gap-3 rounded-xl bg-white/5 p-3.5 backdrop-blur-sm border border-white/10"
+                key={item.code}
+                className="flex items-start gap-3 px-4 py-3.5"
               >
-                <div className="mt-0.5">{item.icon}</div>
-                <p className="text-sm text-white/90">{item.text}</p>
+                <span className="mt-0.5 font-mono text-[11px] tabular-nums text-[#7e776e]">
+                  {item.code}
+                </span>
+                <div className="mt-0.5 shrink-0">{item.icon}</div>
+                <p className="text-xs leading-relaxed text-[#dfd9ce]">
+                  {item.text}
+                </p>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="relative z-10 flex items-center justify-between text-xs text-white/60">
-          <span>Campus Establishments • Live Kitchen Sync</span>
-          <span>RBAC & HTTP-Only JWT Protected</span>
+        <div className="flex items-center justify-between border-t border-[#2a2623] pt-5 text-xs text-[#8d857b]">
+          <span>{cfg.footerLeft}</span>
+          <span className="font-mono text-[11px]">{cfg.footerRight}</span>
         </div>
       </aside>
 
       {/* Right Authentication Form Panel */}
-      <div className="flex flex-1 flex-col justify-between p-4 sm:p-8 lg:p-12">
-        {/* Top bar */}
+      <div className="flex flex-1 flex-col justify-between p-4 sm:p-8 lg:p-10">
+        {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 lg:hidden">
+          <Link to="/" className="flex items-center gap-2.5 lg:hidden min-w-0">
             <div
-              className={`flex h-9 w-9 items-center justify-center rounded-xl text-white ${
-                activeTab === "manager"
-                  ? "bg-ops-600"
-                  : activeTab === "admin"
-                    ? "bg-hq-600"
-                    : "bg-brand-700"
-              }`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${cfg.iconBgClass}`}
             >
               {cfg.icon}
             </div>
-            <div>
-              <span className="font-extrabold text-foreground">
-                CampusBite
+            <div className="min-w-0">
+              <span className="block truncate text-sm font-medium tracking-tight text-foreground">
+                Campteen
               </span>
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="block truncate text-[11px] text-muted-foreground">
                 {cfg.badge}
               </span>
             </div>
-          </div>
+          </Link>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             <Link
               to="/"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-border dark:bg-card dark:text-slate-200 dark:hover:bg-slate-800"
-              title="Browse Public Campus Menus"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 sm:px-3 text-xs font-medium text-foreground transition-colors duration-150 ease-unslop hover:bg-muted"
+              title="Browse public campus menus"
             >
-              <Store className="h-3.5 w-3.5 text-accent-500" />
-              <span>Browse Menus</span>
+              <Store className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+              <span>Menus</span>
             </Link>
 
             {showShareButton && onOpenShare && (
               <button
                 type="button"
                 onClick={onOpenShare}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-accent-200 bg-accent-50 px-3.5 text-xs font-bold text-accent-700 shadow-2xs transition hover:bg-accent-100 dark:border-accent-500/30 dark:bg-accent-500/15 dark:text-accent-300"
-                title="Share CampusBite via QR Code"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-primary/30 bg-primary/10 px-2.5 sm:px-3 text-xs font-medium text-primary transition-colors duration-150 ease-unslop hover:bg-primary/15"
+                title="Share Campteen via QR code"
               >
-                <Share2 className="h-3.5 w-3.5" />
+                <Share2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                 <span>Share</span>
               </button>
             )}
 
             <nav
               aria-label="Portal Role Switcher"
-              className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold shadow-2xs dark:border-border dark:bg-card"
+              className="inline-flex shrink-0 rounded-lg border border-border bg-muted/60 p-0.5 text-xs font-medium"
             >
               <Link
                 to="/login/customer"
-                className={`rounded-lg px-2.5 py-1.5 transition ${
+                className={`rounded-md px-2.5 py-1.5 whitespace-nowrap transition-colors duration-150 ease-unslop ${
                   activeTab === "customer"
-                    ? "bg-brand-700 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Customer
               </Link>
               <Link
                 to="/login/manager"
-                className={`rounded-lg px-2.5 py-1.5 transition ${
+                className={`rounded-md px-2.5 py-1.5 whitespace-nowrap transition-colors duration-150 ease-unslop ${
                   activeTab === "manager"
-                    ? "bg-ops-600 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    ? "bg-secondary text-secondary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Manager
               </Link>
               <Link
                 to="/login/admin"
-                className={`rounded-lg px-2.5 py-1.5 transition ${
+                className={`rounded-md px-2.5 py-1.5 whitespace-nowrap transition-colors duration-150 ease-unslop ${
                   activeTab === "admin"
-                    ? "bg-hq-600 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Admin
@@ -259,40 +301,37 @@ function AuthShell({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-slate-600 hover:bg-slate-100 dark:border-border dark:bg-card dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors duration-150 ease-unslop hover:bg-muted hover:text-foreground"
             >
               {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
+                <Sun className="h-4 w-4" strokeWidth={1.5} />
               ) : (
-                <Moon className="h-4 w-4" />
+                <Moon className="h-4 w-4" strokeWidth={1.5} />
               )}
             </button>
           </div>
         </header>
 
         {/* Main Card Container */}
-        <motion.main
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22 }}
-          className="mx-auto my-8 w-full max-w-md"
-        >
-          <div className="mb-6">
-            <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+        <main className="mx-auto my-8 w-full max-w-md">
+          <div className="mb-5">
+            <div className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span className={`h-2 w-2 rounded-full ${cfg.dotClass}`} />
+              <span>{cfg.badge}</span>
+            </div>
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
               {title}
             </h2>
-            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-              {subtitle}
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-soft text-card-foreground">
+          <div className="rounded-xl border border-border bg-card p-6 sm:p-7 text-card-foreground">
             {children}
           </div>
-        </motion.main>
+        </main>
 
-        <footer className="text-center text-xs text-slate-400">
-          CampusBite Centralized Canteen Platform • Protected by Role-Based Access Control
+        <footer className="text-center text-xs text-muted-foreground">
+          Campteen Centralized Canteen Platform · Protected by role-based access control
         </footer>
       </div>
     </div>
@@ -334,7 +373,7 @@ export function CustomerLoginPage() {
       toast.success(
         cartCount > 0
           ? `Welcome back! Your tray (${cartCount} item${cartCount === 1 ? "" : "s"}) is ready for checkout.`
-          : "Welcome back to CampusBite!"
+          : "Welcome back to Campteen!"
       );
       navigate(
         redirectTarget === "checkout"
@@ -412,32 +451,43 @@ export function CustomerLoginPage() {
     <>
       <AuthShell
         activeTab="customer"
-        title="Customer Sign In"
-        subtitle="Sign in with your verified Gmail or email address and password."
+        title="Customer sign in"
+        subtitle="Sign in with your verified email address and password to place orders."
         showShareButton={true}
         onOpenShare={() => setShareModalOpen(true)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-              Email Address
+            <label
+              htmlFor="customer-login-email"
+              className="mb-1.5 block text-xs font-medium text-foreground"
+            >
+              Email address
             </label>
             <div className="relative">
-              <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+              <Mail
+                className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground"
+                strokeWidth={1.5}
+              />
               <input
+                id="customer-login-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="yourname@gmail.com"
-                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none transition dark:border-input dark:bg-card dark:text-slate-100"
+                className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
               />
             </div>
           </div>
 
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor="customer-login-password"
+                className="block text-xs font-medium text-foreground"
+              >
                 Password
               </label>
               <button
@@ -447,35 +497,48 @@ export function CustomerLoginPage() {
                   setResetError(null);
                   setResetModalOpen(true);
                 }}
-                className="text-xs font-bold text-accent-600 hover:underline dark:text-accent-400"
+                className="text-xs font-medium text-primary transition-colors duration-150 ease-unslop hover:underline"
               >
                 Forgot password?
               </button>
             </div>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none transition dark:border-input dark:bg-card dark:text-slate-100"
-              />
-            </div>
+            <PasswordInput
+              id="customer-login-password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              leftIcon={
+                <Lock
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 z-10 h-4 w-4 text-muted-foreground"
+                  strokeWidth={1.5}
+                />
+              }
+              className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-10 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+            />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent-500 text-sm font-bold text-white shadow-sm shadow-accent-500/20 transition hover:bg-accent-600 disabled:opacity-50"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
           >
-            {loading ? "Signing in…" : "Sign In to CampusBite"}
-            <ArrowRight className="h-4 w-4" />
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                Signing in…
+              </>
+            ) : (
+              <>
+                Sign in to Campteen
+                <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+              </>
+            )}
           </button>
 
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800">
-            <span>New to CampusBite?</span>
+          <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+            <span>New to Campteen?</span>
             <Link
               to={
                 searchParams.get("redirect")
@@ -484,9 +547,9 @@ export function CustomerLoginPage() {
                     )}`
                   : "/register/customer"
               }
-              className="font-bold text-accent-600 hover:text-accent-700 hover:underline dark:text-accent-400"
+              className="font-medium text-primary transition-colors duration-150 ease-unslop hover:underline"
             >
-              Create Customer Account →
+              Create account
             </Link>
           </div>
         </form>
@@ -500,30 +563,39 @@ export function CustomerLoginPage() {
 
       {/* Password Recovery via Gmail OTP Modal */}
       {resetModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-lift space-y-4 dark:bg-slate-900">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-password-heading"
+        >
+          <div className="relative w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-lift space-y-4 text-card-foreground">
             <button
               type="button"
               onClick={() => setResetModalOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Close password reset dialog"
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 ease-unslop hover:bg-muted hover:text-foreground"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
 
             <div>
-              <span className="inline-block rounded-md bg-accent-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">
-                Gmail OTP Recovery
+              <span className="text-xs font-medium text-primary">
+                Email OTP recovery
               </span>
-              <h3 className="mt-1 text-lg font-extrabold text-foreground">
-                Reset Customer Password
+              <h3
+                id="reset-password-heading"
+                className="mt-0.5 text-lg font-semibold tracking-tight text-foreground"
+              >
+                Reset customer password
               </h3>
-              <p className="text-xs text-slate-500">
-                Receive a 6-digit verification code via Gmail SMTP to set a new password.
+              <p className="mt-1 text-xs text-muted-foreground">
+                Receive a 6-digit verification code via email to set a new password.
               </p>
             </div>
 
             {resetError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-[#dc2626] dark:text-[#e5484d]">
                 {resetError}
               </div>
             )}
@@ -533,32 +605,33 @@ export function CustomerLoginPage() {
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-300">
-                  Registered Email Address
+                <label className="mb-1.5 block font-medium text-foreground">
+                  Registered email address
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="email"
+                    autoComplete="email"
                     required
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="yourname@gmail.com"
-                    className="h-11 flex-1 rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
+                    className="h-10 w-full shrink-0 sm:w-auto sm:flex-1 rounded-lg border border-input bg-background px-3 text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={resetLoading}
                     onClick={handleSendResetOtp}
-                    className="rounded-xl bg-brand-700 px-3.5 font-bold text-white hover:bg-brand-800 disabled:opacity-50"
+                    className="h-10 shrink-0 rounded-lg border border-border bg-muted/60 px-3.5 font-medium text-foreground transition-colors duration-150 ease-unslop hover:bg-muted disabled:opacity-50"
                   >
-                    {resetOtpSent ? "Resend OTP" : "Send Email OTP"}
+                    {resetOtpSent ? "Resend OTP" : "Send OTP"}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-300">
-                  6-Digit Email Verification Code
+                <label className="mb-1.5 block font-medium text-foreground">
+                  6-digit verification code
                 </label>
                 <input
                   type="text"
@@ -569,22 +642,26 @@ export function CustomerLoginPage() {
                     setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
                   }
                   placeholder="Enter 6-digit code"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 font-mono tracking-widest dark:border-input dark:bg-muted"
+                  className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono tracking-widest tabular-nums text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-300">
-                  New Password (min 8 characters)
+                <label
+                  htmlFor="customer-reset-password"
+                  className="mb-1.5 block font-medium text-foreground"
+                >
+                  New password (min 8 characters)
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  id="customer-reset-password"
+                  autoComplete="new-password"
                   required
                   minLength={8}
                   value={resetNewPassword}
                   onChange={(e) => setResetNewPassword(e.target.value)}
                   placeholder="Enter new password"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-3 dark:border-input dark:bg-muted"
+                  className="h-10 w-full rounded-lg border border-input bg-background pl-3 pr-10 text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                 />
               </div>
 
@@ -592,16 +669,16 @@ export function CustomerLoginPage() {
                 <button
                   type="button"
                   onClick={() => setResetModalOpen(false)}
-                  className="h-10 rounded-xl border border-slate-300 px-4 font-bold dark:border-slate-700"
+                  className="h-9 rounded-lg border border-border bg-background px-4 font-medium text-foreground transition-colors duration-150 ease-unslop hover:bg-muted"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={resetLoading}
-                  className="h-10 rounded-xl bg-accent-500 px-4 font-bold text-white hover:bg-accent-600 disabled:opacity-50"
+                  className="h-9 rounded-lg bg-primary px-4 font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
                 >
-                  Reset Password
+                  {resetLoading ? "Updating…" : "Reset password"}
                 </button>
               </div>
             </form>
@@ -749,7 +826,7 @@ export function CustomerRegisterPage() {
       toast.success(
         cartCount > 0
           ? `Account created! Your tray (${cartCount} item${cartCount === 1 ? "" : "s"}) is preserved for checkout.`
-          : "Welcome to CampusBite!"
+          : "Welcome to Campteen!"
       );
       navigate(
         redirectTarget === "checkout"
@@ -771,39 +848,48 @@ export function CustomerRegisterPage() {
   return (
     <AuthShell
       activeTab="customer"
-      title="Create Customer Account"
-      subtitle="Verify your Gmail or email address with a one-time 6-digit security code."
+      title="Create customer account"
+      subtitle="Verify your email address with a one-time 6-digit security code."
     >
       {/* Active Verification Banner */}
-      <div className="mb-5 flex items-center gap-2 rounded-xl border border-accent-200/80 bg-accent-50/70 px-3.5 py-2.5 text-xs font-semibold text-accent-900 dark:border-accent-500/30 dark:bg-accent-500/10 dark:text-accent-300">
-        <Mail className="h-4 w-4 shrink-0 text-accent-600 dark:text-accent-400" />
+      <div className="mb-5 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3.5 py-2.5 text-xs font-medium text-foreground">
+        <Mail className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.5} />
         <span>
-          Gmail / Email OTP Verification (5-minute validity • One-time use)
+          Email OTP verification · 5-minute validity · One-time use
         </span>
       </div>
 
       <form onSubmit={handleRegister} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Full Name
+          <label
+            htmlFor="customer-register-name"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
+            Full name
           </label>
           <input
+            id="customer-register-name"
             type="text"
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Aarav Mehta"
-            className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Gmail / Email Address
+          <label
+            htmlFor="customer-register-email"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
+            Email address
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
+              id="customer-register-email"
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => {
@@ -811,13 +897,13 @@ export function CustomerRegisterPage() {
                 setOtpVerified(false);
               }}
               placeholder="yourname@gmail.com"
-              className="h-11 flex-1 rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+              className="h-10 w-full shrink-0 sm:w-auto sm:flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
             />
             <button
               type="button"
               disabled={sendingOtp || cooldownSec > 0}
               onClick={handleSendOtp}
-              className="h-11 shrink-0 rounded-xl bg-brand-700 px-3.5 text-xs font-bold text-white transition hover:bg-brand-800 disabled:opacity-50"
+              className="h-10 shrink-0 rounded-lg border border-border bg-muted/60 px-3.5 text-xs font-medium text-foreground transition-colors duration-150 ease-unslop hover:bg-muted disabled:opacity-50"
             >
               {sendingOtp
                 ? "Sending…"
@@ -825,21 +911,23 @@ export function CustomerRegisterPage() {
                   ? `Resend (${cooldownSec}s)`
                   : otpSent
                     ? "Resend OTP"
-                    : "Send Email OTP"}
+                    : "Send OTP"}
             </button>
           </div>
         </div>
 
-        {/* Genuine Provider Delivery Error Banner (Never shows fake success) */}
+        {/* Genuine Provider Delivery Error Banner */}
         {deliveryErrorBanner && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-red-900">
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-              <span>Email OTP Delivery Error</span>
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-foreground space-y-1">
+            <div className="flex items-center gap-1.5 font-medium text-[#dc2626] dark:text-[#e5484d]">
+              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>Email OTP delivery error</span>
             </div>
-            <p className="leading-relaxed">{deliveryErrorBanner.message}</p>
+            <p className="leading-relaxed text-muted-foreground">
+              {deliveryErrorBanner.message}
+            </p>
             {deliveryErrorBanner.setupGuidance && (
-              <p className="font-mono text-[11px] text-red-700 bg-red-100/70 rounded px-2 py-1">
+              <p className="font-mono text-[11px] text-foreground bg-muted rounded px-2 py-1">
                 {deliveryErrorBanner.setupGuidance}
               </p>
             )}
@@ -848,26 +936,33 @@ export function CustomerRegisterPage() {
 
         {/* Provider Acceptance Confirmation Banner */}
         {otpSent && providerInfo && !deliveryErrorBanner && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 font-semibold">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+          <div className="rounded-lg border border-[#16a34a]/30 bg-[#16a34a]/10 px-3 py-2 text-xs text-foreground flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-medium text-[#16a34a] dark:text-[#4cc38a]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
               Accepted by {providerInfo.providerName}
             </span>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-              <Clock className="h-3 w-3" /> Expires in{" "}
-              {providerInfo.expiryMinutes || 5} mins
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+              <Clock className="h-3 w-3" strokeWidth={1.5} />{" "}
+              {providerInfo.expiryMinutes || 5}m expiry
             </span>
           </div>
         )}
 
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-            6-Digit Email Verification OTP
+          <label
+            htmlFor="customer-register-otp"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
+            6-digit email verification code
           </label>
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <KeyRound className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+              <KeyRound
+                className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground"
+                strokeWidth={1.5}
+              />
               <input
+                id="customer-register-otp"
                 type="text"
                 required
                 maxLength={6}
@@ -875,61 +970,65 @@ export function CustomerRegisterPage() {
                 onChange={(e) =>
                   setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
                 }
-                placeholder="Enter 6-digit OTP"
-                className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3 font-mono text-sm tracking-widest text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+                placeholder="6-digit code"
+                className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 font-mono text-sm tracking-widest tabular-nums text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
               />
             </div>
             <button
               type="button"
               disabled={verifyingOtp || otp.trim().length !== 6}
               onClick={handleVerifyOtp}
-              className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium transition-colors duration-150 ease-unslop ${
                 otpVerified
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-input dark:bg-muted dark:text-slate-200"
+                  ? "border-[#16a34a]/40 bg-[#16a34a]/10 text-[#16a34a] dark:text-[#4cc38a]"
+                  : "border-border bg-muted/60 text-foreground hover:bg-muted"
               } disabled:opacity-50`}
             >
-              <CheckCircle2
-                className={`h-4 w-4 ${
-                  otpVerified ? "text-emerald-600" : "text-slate-400"
-                }`}
-              />
+              <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
               {verifyingOtp
                 ? "Checking…"
                 : otpVerified
                   ? "Verified"
-                  : "Verify Code"}
+                  : "Verify"}
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
+            <label
+              htmlFor="customer-register-password"
+              className="mb-1.5 block text-xs font-medium text-foreground"
+            >
               Password
             </label>
-            <input
-              type="password"
+            <PasswordInput
+              id="customer-register-password"
+              autoComplete="new-password"
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Min 8 characters"
-              className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+              className="h-10 w-full rounded-lg border border-input bg-background pl-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-              Confirm Password
+            <label
+              htmlFor="customer-register-confirm-password"
+              className="mb-1.5 block text-xs font-medium text-foreground"
+            >
+              Confirm password
             </label>
-            <input
-              type="password"
+            <PasswordInput
+              id="customer-register-confirm-password"
+              autoComplete="new-password"
               required
               minLength={8}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repeat password"
-              className="h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-slate-900 focus:border-accent-500 focus:ring-4 focus:ring-accent-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+              className="h-10 w-full rounded-lg border border-input bg-background pl-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
             />
           </div>
         </div>
@@ -937,16 +1036,23 @@ export function CustomerRegisterPage() {
         <button
           type="submit"
           disabled={loading}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent-500 text-sm font-bold text-white shadow-sm shadow-accent-500/20 transition hover:bg-accent-600 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
         >
-          {loading
-            ? "Creating Customer Account…"
-            : "Verify & Create Customer Account"}
-          <ArrowRight className="h-4 w-4" />
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+              Creating account…
+            </>
+          ) : (
+            <>
+              Verify & create account
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </>
+          )}
         </button>
 
-        <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800">
-          <span>Already have a customer account?</span>
+        <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+          <span>Already have an account?</span>
           <Link
             to={
               searchParams.get("redirect")
@@ -955,9 +1061,9 @@ export function CustomerRegisterPage() {
                   )}`
                 : "/login/customer"
             }
-            className="font-bold text-slate-900 hover:text-accent-600 hover:underline dark:text-white"
+            className="font-medium text-primary transition-colors duration-150 ease-unslop hover:underline"
           >
-            Customer Sign In →
+            Customer sign in
           </Link>
         </div>
       </form>
@@ -997,58 +1103,86 @@ export function ManagerLoginPage() {
   return (
     <AuthShell
       activeTab="manager"
-      title="Canteen Manager Sign In"
-      subtitle="Authenticate with your manager email or mobile number assigned by the platform administrator."
+      title="Manager sign in"
+      subtitle="Sign in with your assigned outlet manager email or mobile number."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Manager Email or Mobile Number
+          <label
+            htmlFor="manager-login-identifier"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
+            Manager email or mobile number
           </label>
           <div className="relative">
-            <ChefHat className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+            <ChefHat
+              className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground"
+              strokeWidth={1.5}
+            />
             <input
+              id="manager-login-identifier"
               type="text"
+              autoComplete="username"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="manager@establishment.com"
-              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-ops-600 focus:ring-4 focus:ring-ops-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+              className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-secondary focus:ring-2 focus:ring-secondary/15 focus:outline-none"
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
+          <label
+            htmlFor="manager-login-password"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
             Password
           </label>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-ops-600 focus:ring-4 focus:ring-ops-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
-            />
-          </div>
+          <PasswordInput
+            id="manager-login-password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter password"
+            leftIcon={
+              <Lock
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 z-10 h-4 w-4 text-muted-foreground"
+                strokeWidth={1.5}
+              />
+            }
+            className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-10 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-secondary focus:ring-2 focus:ring-secondary/15 focus:outline-none"
+          />
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ops-600 text-sm font-bold text-white shadow-sm transition hover:bg-ops-700 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-secondary text-sm font-medium text-secondary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
         >
-          {loading ? "Opening Console…" : "Launch Outlet Operations Console"}
-          <ArrowRight className="h-4 w-4" />
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+              Opening console…
+            </>
+          ) : (
+            <>
+              Open outlet console
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </>
+          )}
         </button>
+
+        <div className="border-t border-border pt-3.5 text-xs text-muted-foreground">
+          Manager access is scoped strictly to your assigned establishment. Contact the platform administrator if credentials or outlet assignment need updating.
+        </div>
       </form>
     </AuthShell>
   );
 }
 
-// ── 4. Administrator Login (Indigo/Violet HQ Identity) ──────────────────────
+// ── 4. Administrator Login (Structured Charcoal Governance Identity) ────────
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const setSession = useV2Store((s) => s.setSession);
@@ -1080,52 +1214,90 @@ export function AdminLoginPage() {
   return (
     <AuthShell
       activeTab="admin"
-      title="Administrator Sign In"
-      subtitle="Restricted to authorized platform administrators provisioned via environment bootstrap."
+      title="Administrator sign in"
+      subtitle="Restricted access for provisioned Campteen platform administrators."
     >
+      <div className="mb-4 flex items-center justify-between rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.5} />
+          Privileged console
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          Audit-logged
+        </span>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Administrator Email
+          <label
+            htmlFor="admin-login-email"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
+            Administrator email
           </label>
           <div className="relative">
-            <ShieldCheck className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+            <ShieldCheck
+              className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground"
+              strokeWidth={1.5}
+            />
             <input
+              id="admin-login-email"
               type="email"
+              autoComplete="email"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="admin@campusbite.com"
-              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-hq-600 focus:ring-4 focus:ring-hq-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
+              placeholder="admin@campteen.com"
+              className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-foreground focus:ring-2 focus:ring-foreground/15 focus:outline-none"
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
+          <label
+            htmlFor="admin-login-password"
+            className="mb-1.5 block text-xs font-medium text-foreground"
+          >
             Password
           </label>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-3.5 text-sm text-slate-900 focus:border-hq-600 focus:ring-4 focus:ring-hq-500/15 focus:outline-none dark:border-input dark:bg-card dark:text-slate-100"
-            />
-          </div>
+          <PasswordInput
+            id="admin-login-password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter password"
+            leftIcon={
+              <Lock
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 z-10 h-4 w-4 text-muted-foreground"
+                strokeWidth={1.5}
+              />
+            }
+            className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-10 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-150 ease-unslop focus:border-foreground focus:ring-2 focus:ring-foreground/15 focus:outline-none"
+          />
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-hq-600 text-sm font-bold text-white shadow-sm transition hover:bg-hq-700 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-foreground text-sm font-medium text-background transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
         >
-          {loading ? "Authenticating…" : "Sign In to Super Admin HQ"}
-          <ArrowRight className="h-4 w-4" />
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+              Verifying access…
+            </>
+          ) : (
+            <>
+              Sign in to Admin HQ
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </>
+          )}
         </button>
+
+        <div className="border-t border-border pt-3.5 text-xs text-muted-foreground">
+          Public registration is disabled. Administrator credentials are provisioned securely via environment bootstrap.
+        </div>
       </form>
     </AuthShell>
   );

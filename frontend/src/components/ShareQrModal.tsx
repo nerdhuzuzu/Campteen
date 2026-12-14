@@ -10,7 +10,7 @@ import {
 import toast from "react-hot-toast";
 
 /**
- * Resolves the public CampusBite URL encoded in the Share QR code.
+ * Resolves the public Campteen URL encoded in the Share QR code.
  */
 export function resolvePublicV2Url(): string {
   const configured = (import.meta.env.VITE_PUBLIC_APP_URL || "").trim();
@@ -51,7 +51,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
         document.execCommand("copy");
         document.body.removeChild(input);
       }
-      toast.success("CampusBite link copied to clipboard!");
+      toast.success("Campteen link copied to clipboard");
     } catch {
       toast.error("Could not copy link to clipboard.");
     }
@@ -64,11 +64,11 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
         typeof navigator.share === "function"
       ) {
         await navigator.share({
-          title: "CampusBite — Centralized Campus Food Ordering",
-          text: "Explore CampusBite and order your favourite campus food!",
+          title: "Campteen — Campus Dining & Canteen Platform",
+          text: "Explore Campteen menus and order from campus outlets.",
           url: publicUrl,
         });
-        toast.success("Shared CampusBite!");
+        toast.success("Shared Campteen");
       } else {
         await handleCopyLink();
       }
@@ -111,12 +111,12 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
       const dataUrl = exportCanvas.toDataURL("image/png");
       const anchor = document.createElement("a");
       anchor.href = dataUrl;
-      anchor.download = "campusbite-qr-code.png";
+      anchor.download = "campteen-qr-code.png";
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
 
-      toast.success("Downloaded CampusBite QR code (PNG)!");
+      toast.success("Downloaded Campteen QR code (PNG)");
     } catch {
       toast.error("Failed to download QR code image.");
     }
@@ -124,10 +124,10 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="share-campusbite-heading"
+      aria-labelledby="share-campteen-heading"
     >
       <div className="relative w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-lift text-card-foreground">
         {/* Close Button */}
@@ -135,27 +135,27 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
           type="button"
           onClick={onClose}
           aria-label="Close Share Modal"
-          className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 ease-unslop hover:bg-muted hover:text-foreground"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" strokeWidth={1.5} />
         </button>
 
         {/* Brand Logo & Heading */}
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-md">
-            <UtensilsCrossed className="h-6 w-6" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <UtensilsCrossed className="h-5 w-5" strokeWidth={1.75} />
           </div>
-          <span className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-accent-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-accent-700 border border-accent-200 dark:bg-accent-500/15 dark:text-accent-400 dark:border-accent-500/30">
-            <Smartphone className="h-3 w-3" /> Mobile Instant Access
+          <span className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-primary">
+            <Smartphone className="h-3.5 w-3.5" strokeWidth={1.5} /> Mobile instant access
           </span>
           <h2
-            id="share-campusbite-heading"
-            className="mt-2 text-xl font-extrabold tracking-tight text-foreground"
+            id="share-campteen-heading"
+            className="mt-2 text-lg font-semibold tracking-tight text-foreground"
           >
-            Share CampusBite
+            Share Campteen
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400 max-w-xs">
-            Scan this QR code to explore CampusBite and order your favourite food.
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground max-w-xs">
+            Scan this QR code to explore Campteen and order your favourite food.
           </p>
         </div>
 
@@ -163,7 +163,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
         <div className="mt-5 flex flex-col items-center">
           <div
             ref={qrWrapperRef}
-            className="rounded-2xl border-2 border-border bg-card p-5 shadow-inner"
+            className="rounded-xl border border-border bg-white p-4"
           >
             <QRCodeCanvas
               value={publicUrl}
@@ -181,18 +181,18 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
           <button
             type="button"
             onClick={handleNativeShare}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:border-input dark:bg-muted dark:text-slate-100"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors duration-150 ease-unslop hover:bg-muted"
           >
-            <Share2 className="h-4 w-4 text-accent-500" />
-            Native Share
+            <Share2 className="h-4 w-4 text-primary" strokeWidth={1.5} />
+            Native share
           </button>
           <button
             type="button"
             onClick={handleDownloadQrPng}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-brand-800"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90"
           >
-            <Download className="h-4 w-4" />
-            Download QR Code
+            <Download className="h-4 w-4" strokeWidth={1.5} />
+            Download QR
           </button>
         </div>
 
@@ -200,7 +200,7 @@ export function ShareQrModal({ isOpen, onClose }: ShareQrModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="h-10 w-full rounded-xl bg-slate-100 text-xs font-semibold text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 dark:bg-slate-800 dark:text-slate-300"
+            className="h-9 w-full rounded-lg border border-border bg-muted/50 text-xs font-medium text-muted-foreground transition-colors duration-150 ease-unslop hover:bg-muted hover:text-foreground"
           >
             Close
           </button>

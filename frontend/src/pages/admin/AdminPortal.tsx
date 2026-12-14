@@ -30,6 +30,10 @@ import {
   Moon,
   Download,
   BarChart3,
+  MessageSquare,
+  Star,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -44,6 +48,8 @@ import {
 } from "recharts";
 import toast from "react-hot-toast";
 import { apiV2, formatINR, getSocketV2 } from "@/lib/api";
+import { exportRowsToCsv, exportRowsToExcel } from "@/lib/exportReport";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useV2Store } from "@/stores/v2Store";
 
 type AdminTab =
@@ -55,6 +61,7 @@ type AdminTab =
   | "menu"
   | "inventory"
   | "payments"
+  | "reviews"
   | "audit"
   | "settings";
 
@@ -88,6 +95,12 @@ export function AdminPortal() {
   const [tab, setTab] = useState<AdminTab>("overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
+  const [paymentSearch, setPaymentSearch] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("ALL");
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState("ALL");
+  const [overviewPeriod, setOverviewPeriod] = useState<
+    "all" | "daily" | "weekly" | "monthly" | "custom"
+  >("all");
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterCanteenId, setFilterCanteenId] = useState("");
@@ -138,16 +151,22 @@ export function AdminPortal() {
     socket.on("establishment:updated", refreshAll);
     socket.on("order:created", refreshAll);
     socket.on("order:updated", refreshAll);
+    socket.on("payment:updated", () => {
+      refreshAll();
+      void queryClient.invalidateQueries({ queryKey: ["v2-admin-payments"] });
+    });
     return () => {
       socket.off("establishment:updated", refreshAll);
       socket.off("order:created", refreshAll);
       socket.off("order:updated", refreshAll);
+      socket.off("payment:updated");
     };
   }, [queryClient]);
 
   const overviewQuery = useQuery({
     queryKey: [
       "v2-admin-overview",
+      overviewPeriod,
       filterStartDate,
       filterEndDate,
       filterCanteenId,
@@ -156,8 +175,12 @@ export function AdminPortal() {
       (
         await apiV2.get("/admin/overview", {
           params: {
-            ...(filterStartDate ? { startDate: filterStartDate } : {}),
-            ...(filterEndDate ? { endDate: filterEndDate } : {}),
+            ...(overviewPeriod !== "all" && overviewPeriod !== "custom"
+              ? { period: overviewPeriod }
+              : {}),
+            ...(filterStartDate && filterEndDate
+              ? { startDate: filterStartDate, endDate: filterEndDate }
+              : {}),
             ...(filterCanteenId ? { canteenId: filterCanteenId } : {}),
           },
         })
@@ -190,8 +213,29 @@ export function AdminPortal() {
   });
 
   const paymentsQuery = useQuery({
-    queryKey: ["v2-admin-payments"],
-    queryFn: async () => (await apiV2.get("/admin/payments")).data.data,
+    queryKey: [
+      "v2-admin-payments",
+      paymentSearch,
+      paymentStatusFilter,
+      paymentMethodFilter,
+    ],
+    queryFn: async () => {
+      const res = await apiV2.get("/admin/payments", {
+        params: {
+          ...(paymentSearch.trim() ? { search: paymentSearch.trim() } : {}),
+          ...(paymentStatusFilter !== "ALL"
+            ? { status: paymentStatusFilter }
+            : {}),
+          ...(paymentMethodFilter !== "ALL"
+            ? { method: paymentMethodFilter }
+            : {}),
+        },
+      });
+      return {
+        payments: res.data.data ?? [],
+        summary: res.data.summary ?? null,
+      };
+    },
   });
 
   const menuQuery = useQuery({
@@ -208,6 +252,35 @@ export function AdminPortal() {
     queryKey: ["v2-admin-audit"],
     queryFn: async () => (await apiV2.get("/admin/audit-logs")).data.data,
   });
+
+  const [reviewModFilter, setReviewModFilter] = useState("ALL");
+  const adminReviewsQuery = useQuery({
+    queryKey: ["v2-admin-reviews", reviewModFilter],
+    queryFn: async () =>
+      (
+        await apiV2.get("/admin/reviews", {
+          params: reviewModFilter !== "ALL" ? { status: reviewModFilter } : {},
+        })
+      ).data.data,
+  });
+
+  const handleModerateReview = async (
+    reviewId: string,
+    status: "VISIBLE" | "HIDDEN" | "REMOVED"
+  ) => {
+    try {
+      const res = await apiV2.patch(`/admin/reviews/${reviewId}/moderate`, {
+        status,
+      });
+      toast.success(res.data.message || `Review marked ${status}.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["v2-admin-reviews"] }),
+        queryClient.invalidateQueries({ queryKey: ["v2-admin-audit"] }),
+      ]);
+    } catch {
+      toast.error("Could not moderate review.");
+    }
+  };
 
   const otpStatusQuery = useQuery({
     queryKey: ["v2-otp-status"],
@@ -362,12 +435,13 @@ export function AdminPortal() {
     }
   };
 
-  const handleExportAdminCsv = () => {
+  const buildAdminReportRows = () => {
     const data = overviewQuery.data;
-    if (!data) return;
+    if (!data) return null;
     const s = data.summary || {};
-    const rows = [
+    return [
       ["Platform Metric", "Value"],
+      ["Report Period", String(data.period || overviewPeriod)],
       ["Active Establishments", String(s.activeEstablishments ?? 0)],
       ["Total Establishments", String(s.totalEstablishments ?? 0)],
       ["Total Customers", String(s.totalCustomers ?? 0)],
@@ -400,19 +474,50 @@ export function AdminPortal() {
           String(e.revenue ?? 0),
         ]
       ),
+      [],
+      ["Canteen Rating & Wastage", "Avg Rating", "Reviews", "Low Stock", "Wastage Cost (INR)"],
+      ...(data.inventoryWastageByCanteen ?? []).map(
+        (iw: {
+          canteenId: string;
+          canteenName: string;
+          lowStockCount: number;
+          wastageCost: number;
+        }) => {
+          const rat = (data.ratingsByCanteen ?? []).find(
+            (r: { canteenId: string; avgRating: number; totalReviews: number }) =>
+              r.canteenId === iw.canteenId
+          );
+          return [
+            iw.canteenName,
+            String(rat?.avgRating ?? 0),
+            String(rat?.totalReviews ?? 0),
+            String(iw.lowStockCount ?? 0),
+            String(Number(iw.wastageCost || 0).toFixed(2)),
+          ];
+        }
+      ),
     ];
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      rows
-        .map((r: string[]) =>
-          r.map((c: string) => `"${String(c).replace(/"/g, '""')}"`).join(",")
-        )
-        .join("\n");
-    const link = document.createElement("a");
-    link.href = encodeURI(csvContent);
-    link.download = `campusbite-platform-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
+  };
+
+  const handleExportAdminCsv = () => {
+    const rows = buildAdminReportRows();
+    if (!rows) return;
+    exportRowsToCsv(
+      rows,
+      `campteen-platform-analytics-${new Date().toISOString().slice(0, 10)}.csv`
+    );
     toast.success("Platform analytics exported to CSV!");
+  };
+
+  const handleExportAdminExcel = () => {
+    const rows = buildAdminReportRows();
+    if (!rows) return;
+    exportRowsToExcel(
+      "Campteen Platform Analytics",
+      rows,
+      `campteen-platform-analytics-${new Date().toISOString().slice(0, 10)}.xls`
+    );
+    toast.success("Platform analytics exported to Excel (.xls)!");
   };
 
   const summary = overviewQuery.data?.summary;
@@ -420,7 +525,8 @@ export function AdminPortal() {
   const managers = managersQuery.data ?? [];
   const customers = customersQuery.data ?? [];
   const orders = ordersQuery.data ?? [];
-  const payments = paymentsQuery.data ?? [];
+  const payments = paymentsQuery.data?.payments ?? [];
+  const paymentSummary = paymentsQuery.data?.summary;
   const menuItems = menuQuery.data ?? [];
   const inventoryItems = inventoryQuery.data ?? [];
   const auditLogs = auditQuery.data ?? [];
@@ -439,6 +545,7 @@ export function AdminPortal() {
     { id: "menu", label: "Menu Catalogue", icon: UtensilsCrossed },
     { id: "inventory", label: "Inventory Audit", icon: Boxes },
     { id: "payments", label: "Payments & Ledger", icon: CreditCard },
+    { id: "reviews", label: "Reviews Moderation", icon: MessageSquare },
     { id: "audit", label: "Security Audit Logs", icon: FileText },
     { id: "settings", label: "OTP & Platform Config", icon: Settings },
   ];
@@ -452,7 +559,7 @@ export function AdminPortal() {
           </div>
           <div>
             <span className="font-display text-base font-bold text-foreground">
-              CampusBite
+              Campteen
             </span>
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-hq-600">
               HQ Governance
@@ -672,6 +779,28 @@ export function AdminPortal() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {(["all", "daily", "weekly", "monthly", "custom"] as const).map(
+                    (p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          setOverviewPeriod(p);
+                          if (p !== "custom") {
+                            setFilterStartDate("");
+                            setFilterEndDate("");
+                          }
+                        }}
+                        className={`h-8 rounded-lg px-2.5 font-bold capitalize ${
+                          overviewPeriod === p
+                            ? "bg-hq-600 text-white"
+                            : "border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {p === "all" ? "All Time" : p}
+                      </button>
+                    )
+                  )}
                   <select
                     value={filterCanteenId}
                     onChange={(e) => setFilterCanteenId(e.target.value)}
@@ -687,19 +816,29 @@ export function AdminPortal() {
                   <input
                     type="date"
                     value={filterStartDate}
-                    onChange={(e) => setFilterStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setOverviewPeriod("custom");
+                      setFilterStartDate(e.target.value);
+                    }}
                     className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2.5"
                   />
                   <input
                     type="date"
                     value={filterEndDate}
-                    onChange={(e) => setFilterEndDate(e.target.value)}
+                    onChange={(e) => {
+                      setOverviewPeriod("custom");
+                      setFilterEndDate(e.target.value);
+                    }}
                     className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2.5"
                   />
-                  {(filterStartDate || filterEndDate || filterCanteenId) && (
+                  {(filterStartDate ||
+                    filterEndDate ||
+                    filterCanteenId ||
+                    overviewPeriod !== "all") && (
                     <button
                       type="button"
                       onClick={() => {
+                        setOverviewPeriod("all");
                         setFilterStartDate("");
                         setFilterEndDate("");
                         setFilterCanteenId("");
@@ -712,9 +851,16 @@ export function AdminPortal() {
                   <button
                     type="button"
                     onClick={handleExportAdminCsv}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-hq-600 px-3.5 py-2 font-bold text-white hover:bg-hq-700"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-hq-600 px-3 py-2 font-bold text-white hover:bg-hq-700"
                   >
-                    <Download className="h-3.5 w-3.5" /> Export CSV
+                    <Download className="h-3.5 w-3.5" /> CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportAdminExcel}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-hq-600/40 bg-hq-500/10 px-3 py-2 font-bold text-hq-600 hover:bg-hq-500/20"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Excel (.xls)
                   </button>
                 </div>
               </div>
@@ -833,6 +979,153 @@ export function AdminPortal() {
                   </div>
                 </div>
               </div>
+
+              {/* Popular Food Categories & Order Completion vs Cancellation Trends */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                    Most Popular Food Categories
+                  </h3>
+                  <div className="mt-4 h-60">
+                    {(overviewQuery.data?.categoryPerformance ?? []).length === 0 ? (
+                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                        No category sales recorded in selected period
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={overviewQuery.data.categoryPerformance}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis dataKey="category" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          <Bar dataKey="unitsSold" fill="#5f8787" radius={[8, 8, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                    Completion vs Cancellation Trends & Peak Campus Hours
+                  </h3>
+                  <div className="mt-4 h-60">
+                    {(overviewQuery.data?.dailyStatusTrends ?? []).length === 0 ? (
+                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                        No order trend records in selected period
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={overviewQuery.data.dailyStatusTrends}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis dataKey="day" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          <Line
+                            type="monotone"
+                            dataKey="completed"
+                            name="Completed"
+                            stroke="#16a34a"
+                            strokeWidth={2}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="cancelled"
+                            name="Cancelled / Rejected"
+                            stroke="#dc2626"
+                            strokeWidth={2}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Peak Campus Hours + Ratings & Wastage Summary Across Canteens */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                    Peak Campus Ordering Hours
+                  </h3>
+                  <div className="mt-4 h-56">
+                    {(overviewQuery.data?.peakHours ?? []).length === 0 ? (
+                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                        No peak hour orders recorded yet
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={overviewQuery.data.peakHours}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          <Bar dataKey="orders" fill="#e78a53" radius={[6, 6, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                    Canteen Ratings & Inventory Wastage Comparison
+                  </h3>
+                  {(overviewQuery.data?.inventoryWastageByCanteen ?? []).length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-400">
+                      No canteens available for comparison.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-border text-[10px] font-bold uppercase text-slate-400">
+                          <tr>
+                            <th className="py-2 pr-3">Canteen</th>
+                            <th className="py-2 pr-3">Rating</th>
+                            <th className="py-2 pr-3">Low / Out</th>
+                            <th className="py-2 text-right">Waste Loss</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {overviewQuery.data.inventoryWastageByCanteen.map(
+                            (iw: {
+                              canteenId: string;
+                              canteenName: string;
+                              lowStockCount: number;
+                              outOfStockCount: number;
+                              wastageCost: number;
+                            }) => {
+                              const rat = (overviewQuery.data?.ratingsByCanteen ?? []).find(
+                                (r: {
+                                  canteenId: string;
+                                  avgRating: number;
+                                  totalReviews: number;
+                                }) => r.canteenId === iw.canteenId
+                              );
+                              return (
+                                <tr key={iw.canteenId}>
+                                  <td className="py-2.5 pr-3 font-bold text-foreground">
+                                    {iw.canteenName}
+                                  </td>
+                                  <td className="py-2.5 pr-3 font-mono">
+                                    {Number(rat?.avgRating ?? 0).toFixed(1)}★ ({rat?.totalReviews ?? 0})
+                                  </td>
+                                  <td className="py-2.5 pr-3 font-mono text-amber-600">
+                                    {iw.lowStockCount ?? 0} / {iw.outOfStockCount ?? 0}
+                                  </td>
+                                  <td className="py-2.5 text-right font-mono font-bold text-red-600">
+                                    {formatINR(iw.wastageCost ?? 0)}
+                                  </td>
+                                </tr>
+                              );
+                            }
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 
@@ -857,7 +1150,7 @@ export function AdminPortal() {
                     No establishments registered
                   </h3>
                   <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
-                    CampusBite starts with zero demo establishments. Click “Create Establishment” above to register your first campus canteen or cafe.
+                    Campteen starts with zero demo establishments. Click “Create Establishment” above to register your first campus canteen or cafe.
                   </p>
                 </div>
               ) : (
@@ -1301,48 +1594,317 @@ export function AdminPortal() {
 
           {/* TAB: PAYMENTS */}
           {tab === "payments" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Online Collections (Razorpay)
+                  </span>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-emerald-600">
+                    {formatINR(paymentSummary?.totalOnlineCollections ?? 0)}
+                  </p>
+                  <span className="text-[11px] text-slate-500">
+                    All Collections: {formatINR(paymentSummary?.totalCollections ?? 0)}
+                  </span>
+                </div>
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Successful Transactions
+                  </span>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-foreground">
+                    {paymentSummary?.successfulTransactions ?? 0}
+                  </p>
+                  <span className="text-[11px] text-slate-500">
+                    Online Paid: {paymentSummary?.successfulOnlineTransactions ?? 0}
+                  </span>
+                </div>
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Pending Transactions
+                  </span>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-amber-600">
+                    {paymentSummary?.pendingTransactions ?? 0}
+                  </p>
+                  <span className="text-[11px] text-slate-500">
+                    Awaiting payment confirmation
+                  </span>
+                </div>
+                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Failed / Refunded
+                  </span>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-red-600">
+                    {paymentSummary?.failedTransactions ?? 0}{" "}
+                    <span className="text-sm font-semibold text-slate-400">
+                      / {paymentSummary?.refundedTransactions ?? 0} ref
+                    </span>
+                  </p>
+                  <span className="text-[11px] text-slate-500">
+                    Refunded: {formatINR(paymentSummary?.refundedAmount ?? 0)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-display text-base font-extrabold text-foreground">
+                    Payment Transaction History ({payments.length})
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="search"
+                        value={paymentSearch}
+                        onChange={(e) => setPaymentSearch(e.target.value)}
+                        placeholder="Search Transaction / Order / RZP ID…"
+                        className="h-9 w-64 rounded-xl border border-border bg-transparent pl-8 pr-3 text-xs"
+                      />
+                    </div>
+                    <select
+                      value={paymentStatusFilter}
+                      onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                      aria-label="Filter payments by status"
+                      className="h-9 rounded-xl border border-border bg-card px-2.5 font-bold"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="SUCCESS">Success / Captured</option>
+                      <option value="PENDING">Pending</option>
+                      <option value="FAILED">Failed</option>
+                      <option value="REFUNDED">Refunded</option>
+                    </select>
+                    <select
+                      value={paymentMethodFilter}
+                      onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                      aria-label="Filter payments by method"
+                      className="h-9 rounded-xl border border-border bg-card px-2.5 font-bold"
+                    >
+                      <option value="ALL">All Methods</option>
+                      <option value="RAZORPAY">Razorpay Online</option>
+                      <option value="WALLET">Wallet</option>
+                      <option value="CASH">Cash</option>
+                    </select>
+                  </div>
+                </div>
+
+                {payments.length === 0 ? (
+                  <p className="py-10 text-center text-xs text-slate-500">
+                    No matching payment transactions found.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-border text-xs">
+                    {payments.map(
+                      (p: {
+                        id: string;
+                        transaction_ref: string;
+                        order_number?: string | null;
+                        canteen_name_snapshot: string | null;
+                        customer_name: string;
+                        customer_email?: string | null;
+                        amount: number;
+                        currency?: string;
+                        method: string;
+                        payment_channel?: string | null;
+                        status: string;
+                        gateway_order_id?: string | null;
+                        gateway_payment_id?: string | null;
+                        failure_reason?: string | null;
+                        paid_at?: string | null;
+                        created_at: string;
+                      }) => (
+                        <div
+                          key={p.id}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-bold text-foreground">
+                                {p.transaction_ref}
+                              </span>
+                              {p.order_number && (
+                                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-bold">
+                                  #{p.order_number}
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                  p.status === "SUCCESS" || p.status === "CAPTURED"
+                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                    : p.status === "FAILED"
+                                      ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+                                      : p.status === "REFUNDED"
+                                        ? "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                                        : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                                }`}
+                              >
+                                {p.status}
+                              </span>
+                            </div>
+                            <p className="text-slate-500">
+                              {p.customer_name} •{" "}
+                              <strong>{p.canteen_name_snapshot || "Wallet"}</strong>{" "}
+                              • {new Date(p.paid_at || p.created_at).toLocaleString()}
+                            </p>
+                            {(p.gateway_payment_id || p.gateway_order_id) && (
+                              <p className="font-mono text-[11px] text-slate-400">
+                                {p.gateway_payment_id
+                                  ? `Pay ID: ${p.gateway_payment_id}`
+                                  : ""}{" "}
+                                {p.gateway_order_id
+                                  ? `• Order ID: ${p.gateway_order_id}`
+                                  : ""}
+                              </p>
+                            )}
+                            {p.failure_reason && (
+                              <p className="text-[11px] text-red-600">
+                                Reason: {p.failure_reason}
+                              </p>
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <p className="font-display text-sm font-extrabold text-foreground">
+                              {formatINR(p.amount)}
+                            </p>
+                            <p className="text-slate-500">
+                              {p.method}
+                              {p.payment_channel && p.payment_channel !== p.method
+                                ? ` · ${p.payment_channel}`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: REVIEWS MODERATION */}
+          {tab === "reviews" && (
             <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
-                Financial Transactions & Snapshots ({payments.length})
-              </h2>
-              {payments.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
-                  No payment transactions recorded yet.
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-base font-extrabold text-foreground">
+                  Platform Ratings & Review Moderation ({(adminReviewsQuery.data ?? []).length})
+                </h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {["ALL", "VISIBLE", "HIDDEN", "REMOVED"].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setReviewModFilter(st)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        reviewModFilter === st
+                          ? "bg-hq-600 text-white"
+                          : "border border-border bg-card text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {(adminReviewsQuery.data ?? []).length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  No customer reviews match the selected filter.
                 </p>
               ) : (
-                <div className="divide-y divide-border text-xs">
-                  {payments.map(
-                    (p: {
+                <div className="space-y-3 text-xs">
+                  {(adminReviewsQuery.data ?? []).map(
+                    (rev: {
                       id: string;
-                      transaction_ref: string;
-                      canteen_name_snapshot: string | null;
-                      customer_name: string;
-                      amount: number;
-                      method: string;
-                      status: string;
+                      canteen_name: string;
+                      menu_item_name: string | null;
+                      target_type: string;
+                      customer_name: string | null;
+                      customer_email: string | null;
+                      rating: number;
+                      comment: string | null;
+                      moderation_status: string;
+                      manager_reply: string | null;
                       created_at: string;
                     }) => (
                       <div
-                        key={p.id}
-                        className="flex items-center justify-between py-3"
+                        key={rev.id}
+                        className="rounded-xl border border-border bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-2"
                       >
-                        <div>
-                          <p className="font-mono font-bold text-foreground">
-                            {p.transaction_ref}
-                          </p>
-                          <p className="text-slate-500">
-                            {p.customer_name} • Establishment Snapshot:{" "}
-                            <strong>{p.canteen_name_snapshot || "Wallet"}</strong>
-                          </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-foreground">
+                              {rev.canteen_name}
+                            </span>
+                            <span className="rounded-full bg-slate-200 dark:bg-slate-700 px-2.5 py-0.5 text-[11px] font-semibold">
+                              {rev.target_type === "CANTEEN"
+                                ? "Outlet Rating"
+                                : rev.menu_item_name || "Dish"}
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-500">
+                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              {rev.rating}/5
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                rev.moderation_status === "VISIBLE"
+                                  ? "bg-emerald-500/15 text-emerald-600"
+                                  : rev.moderation_status === "HIDDEN"
+                                    ? "bg-amber-500/15 text-amber-600"
+                                    : "bg-rose-500/15 text-rose-600"
+                              }`}
+                            >
+                              {rev.moderation_status}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {rev.moderation_status !== "VISIBLE" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleModerateReview(rev.id, "VISIBLE")
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                              >
+                                <Eye className="h-3 w-3" /> Restore
+                              </button>
+                            )}
+                            {rev.moderation_status !== "HIDDEN" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleModerateReview(rev.id, "HIDDEN")
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                              >
+                                <EyeOff className="h-3 w-3" /> Hide
+                              </button>
+                            )}
+                            {rev.moderation_status !== "REMOVED" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleModerateReview(rev.id, "REMOVED")
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
+                              >
+                                <Trash2 className="h-3 w-3" /> Remove
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-right">
-                          <p className="font-display font-extrabold">
-                            {formatINR(p.amount)}
+                        <p className="text-[11px] text-slate-500">
+                          By {rev.customer_name || "Customer"} ({rev.customer_email || "N/A"}) •{" "}
+                          {new Date(rev.created_at).toLocaleString()}
+                        </p>
+                        {rev.comment && (
+                          <p className="text-foreground leading-relaxed">
+                            {rev.comment}
                           </p>
-                          <p className="text-slate-500">
-                            {p.method} • {p.status}
+                        )}
+                        {rev.manager_reply && (
+                          <p className="rounded-lg bg-card p-2 text-[11px] text-slate-600 dark:text-slate-300 border border-border">
+                            <strong>Manager Reply:</strong> {rev.manager_reply}
                           </p>
-                        </div>
+                        )}
                       </div>
                     )
                   )}
@@ -1738,7 +2300,7 @@ export function AdminPortal() {
               Delete Establishment — “{deleteTarget.name}”
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              If this establishment has historical orders or payments, CampusBite will safely archive it, disable its active menu items, and remove it from active customer listings while preserving all financial records and historical snapshots.
+              If this establishment has historical orders or payments, Campteen will safely archive it, disable its active menu items, and remove it from active customer listings while preserving all financial records and historical snapshots.
             </p>
             <div>
               <label className="mb-1 block text-xs font-bold">
@@ -1806,7 +2368,7 @@ export function AdminPortal() {
                   onChange={(e) =>
                     setMgrForm({ ...mgrForm, email: e.target.value })
                   }
-                  placeholder="rohan@campusbite.com"
+                  placeholder="rohan@campteen.com"
                   className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
                 />
               </div>
@@ -1824,16 +2386,16 @@ export function AdminPortal() {
               </div>
               <div>
                 <label className="mb-1 block font-bold">Password *</label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={mgrForm.password}
                   onChange={(e) =>
                     setMgrForm({ ...mgrForm, password: e.target.value })
                   }
                   placeholder="Min 8 characters"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-background pl-3 pr-10 text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
               <div>

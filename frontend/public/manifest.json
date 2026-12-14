@@ -1,9 +1,17 @@
 {
-  "name": "CampusBite — Centralized Campus Dining Platform",
-  "short_name": "CampusBite",
+  "name": "Campteen — Centralized Campus Dining Platform",
+  "short_name": "Campteen",
   "description": "Centralized Campus Food Ordering and Canteen Management Platform",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#121113",
-  "theme_color": "#d87943"
+  "theme_color": "#d87943",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

@@ -119,21 +119,27 @@ export async function withTransaction<T>(
 }
 
 export async function ensureV2Schema(): Promise<void> {
-  const migrationPath = path.resolve(
-    __dirname,
-    "..",
-    "..",
-    "..",
-    "database",
-    "migrations",
-    "001_initial_schema.sql"
-  );
-  if (fs.existsSync(migrationPath)) {
-    const sql = fs.readFileSync(migrationPath, "utf8");
-    await pool.query(sql);
+  const migrationFiles = [
+    "001_initial_schema.sql",
+    "002_six_features_upgrade.sql",
+  ];
+  for (const file of migrationFiles) {
+    const migrationPath = path.resolve(
+      __dirname,
+      "..",
+      "..",
+      "..",
+      "database",
+      "migrations",
+      file
+    );
+    if (fs.existsSync(migrationPath)) {
+      const sql = fs.readFileSync(migrationPath, "utf8");
+      await pool.query(sql);
+    }
   }
 
-  // Ensure enhanced OTP verification, persistent image BLOB, and diagnostic columns exist
+  // Ensure enhanced OTP verification, persistent image BLOB, token, inventory, push, and review columns exist
   const schemaAlterMigrations = [
     "ALTER TABLE otp_verifications ADD COLUMN user_id CHAR(36) NULL AFTER id",
     "ALTER TABLE otp_verifications ADD COLUMN email VARCHAR(191) NULL AFTER target",
@@ -145,6 +151,42 @@ export async function ensureV2Schema(): Promise<void> {
     "ALTER TABLE otp_verifications ADD COLUMN failure_category VARCHAR(120) NULL AFTER delivery_status",
     "ALTER TABLE menu_images ADD COLUMN image_data LONGBLOB NULL AFTER size_bytes",
     "ALTER TABLE menu_images ADD COLUMN storage_provider VARCHAR(40) NOT NULL DEFAULT 'MYSQL_BLOB' AFTER image_data",
+    "ALTER TABLE payments MODIFY COLUMN status ENUM('PENDING', 'SUCCESS', 'FAILED', 'REFUNDED', 'CAPTURED') NOT NULL DEFAULT 'PENDING'",
+    "ALTER TABLE payments ADD COLUMN payment_channel VARCHAR(40) NULL AFTER gateway_signature",
+    "ALTER TABLE payments ADD COLUMN failure_reason VARCHAR(300) NULL AFTER payment_channel",
+    "ALTER TABLE payments ADD COLUMN paid_at DATETIME NULL AFTER failure_reason",
+    "ALTER TABLE payments ADD COLUMN refund_id VARCHAR(128) NULL AFTER paid_at",
+    "CREATE INDEX idx_pay_gateway_order ON payments (gateway_order_id)",
+    "CREATE INDEX idx_pay_gateway_payment ON payments (gateway_payment_id)",
+    "CREATE INDEX idx_pay_status ON payments (status, created_at)",
+    // Feature 1 & 2: Live Token & KDS timestamps
+    "ALTER TABLE orders ADD COLUMN token_number INT NULL AFTER order_number",
+    "ALTER TABLE orders ADD COLUMN token_date DATE NULL AFTER token_number",
+    "ALTER TABLE orders ADD COLUMN accepted_at DATETIME NULL AFTER updated_at",
+    "ALTER TABLE orders ADD COLUMN preparing_at DATETIME NULL AFTER accepted_at",
+    "ALTER TABLE orders ADD COLUMN ready_at DATETIME NULL AFTER preparing_at",
+    "ALTER TABLE orders ADD COLUMN completed_at DATETIME NULL AFTER ready_at",
+    "ALTER TABLE orders ADD COLUMN cancelled_at DATETIME NULL AFTER completed_at",
+    "ALTER TABLE orders ADD UNIQUE KEY uq_canteen_date_token (canteen_id, token_date, token_number)",
+    // Feature 3: Smart Inventory soft delete, expiry/restock movements, cost & order refs
+    "ALTER TABLE inventory ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0 AFTER unit_cost",
+    "ALTER TABLE inventory_movements MODIFY COLUMN movement_type ENUM('PURCHASE', 'CONSUMPTION', 'WASTAGE', 'EXPIRY', 'ADJUSTMENT', 'RESTOCK') NOT NULL",
+    "ALTER TABLE inventory_movements ADD COLUMN unit_cost_snapshot DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER quantity",
+    "ALTER TABLE inventory_movements ADD COLUMN reference_order_id CHAR(36) NULL AFTER reason",
+    // Feature 4: Push preference
+    "ALTER TABLE customer_preferences ADD COLUMN push_notifications_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER budget_enabled",
+    // Feature 5: Reviews enhancements (canteen ratings, manager replies, moderation)
+    "ALTER TABLE reviews ADD COLUMN target_type ENUM('MENU_ITEM', 'CANTEEN') NOT NULL DEFAULT 'MENU_ITEM' AFTER id",
+    "ALTER TABLE reviews MODIFY COLUMN menu_item_id CHAR(36) NULL",
+    "ALTER TABLE reviews ADD COLUMN order_item_id CHAR(36) NULL AFTER order_id",
+    "ALTER TABLE reviews ADD COLUMN manager_reply VARCHAR(600) NULL AFTER comment",
+    "ALTER TABLE reviews ADD COLUMN replied_at DATETIME NULL AFTER manager_reply",
+    "ALTER TABLE reviews ADD COLUMN replied_by CHAR(36) NULL AFTER replied_at",
+    "ALTER TABLE reviews ADD COLUMN status ENUM('VISIBLE', 'HIDDEN', 'REMOVED') NOT NULL DEFAULT 'VISIBLE' AFTER replied_by",
+    "ALTER TABLE reviews ADD COLUMN moderation_note VARCHAR(300) NULL AFTER status",
+    "ALTER TABLE reviews ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at",
+    "CREATE INDEX idx_reviews_canteen_status ON reviews (canteen_id, status, created_at)",
+    "CREATE INDEX idx_reviews_order ON reviews (order_id)",
   ];
   for (const stmt of schemaAlterMigrations) {
     try {

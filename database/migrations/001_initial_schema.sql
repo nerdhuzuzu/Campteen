@@ -253,10 +253,14 @@ CREATE TABLE IF NOT EXISTS payments (
   amount DECIMAL(10, 2) NOT NULL,
   currency VARCHAR(10) NOT NULL DEFAULT 'INR',
   method ENUM('CASH', 'RAZORPAY', 'WALLET') NOT NULL,
-  status ENUM('PENDING', 'CAPTURED', 'REFUNDED', 'FAILED') NOT NULL DEFAULT 'PENDING',
+  status ENUM('PENDING', 'SUCCESS', 'FAILED', 'REFUNDED', 'CAPTURED') NOT NULL DEFAULT 'PENDING',
   gateway_order_id VARCHAR(128) NULL,
   gateway_payment_id VARCHAR(128) NULL,
   gateway_signature VARCHAR(255) NULL,
+  payment_channel VARCHAR(40) NULL,
+  failure_reason VARCHAR(300) NULL,
+  paid_at DATETIME NULL,
+  refund_id VARCHAR(128) NULL,
   transaction_ref VARCHAR(128) NOT NULL UNIQUE,
   idempotency_key VARCHAR(128) UNIQUE NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -264,7 +268,21 @@ CREATE TABLE IF NOT EXISTS payments (
   CONSTRAINT fk_pay_order FOREIGN KEY (order_id) REFERENCES orders(id),
   CONSTRAINT fk_pay_user FOREIGN KEY (user_id) REFERENCES users(id),
   INDEX idx_pay_user (user_id, created_at),
-  INDEX idx_pay_canteen (canteen_id, created_at)
+  INDEX idx_pay_canteen (canteen_id, created_at),
+  INDEX idx_pay_gateway_order (gateway_order_id),
+  INDEX idx_pay_gateway_payment (gateway_payment_id),
+  INDEX idx_pay_status (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS payment_webhook_events (
+  id CHAR(36) PRIMARY KEY,
+  event_id VARCHAR(128) NOT NULL UNIQUE,
+  event_type VARCHAR(80) NOT NULL,
+  gateway_order_id VARCHAR(128) NULL,
+  gateway_payment_id VARCHAR(128) NULL,
+  payload JSON NULL,
+  processed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_pwe_order (gateway_order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS reviews (

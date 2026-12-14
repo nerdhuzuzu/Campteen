@@ -124,30 +124,30 @@ export function normalizeEmailAddress(rawInput: string): {
 }
 
 /**
- * Builds the responsive, branded CampusBite V2 HTML email template.
+ * Builds the responsive, branded Campteen HTML email template.
  */
-export function buildCampusBiteOtpEmailHtml(params: {
+export function buildCampteenOtpEmailHtml(params: {
   otpCode: string;
   purpose: OtpPurpose;
   recipientEmail: string;
 }): { subject: string; html: string; text: string } {
-  const subject = "Your CampusBite Verification Code";
+  const subject = "Your Campteen Verification Code";
   const actionLabel =
     params.purpose === "RESET_PASSWORD"
-      ? "reset your CampusBite V2 password"
-      : "verify your email and complete your CampusBite V2 registration";
+      ? "reset your Campteen password"
+      : "verify your email and complete your Campteen registration";
 
   const text = [
-    "CampusBite — Centralized Campus Dining & Food Ordering Platform",
+    "Campteen — Centralized Campus Dining & Food Ordering Platform",
     "",
-    `Welcome to CampusBite! Use the 6-digit verification code below to ${actionLabel}:`,
+    `Welcome to Campteen! Use the 6-digit verification code below to ${actionLabel}:`,
     "",
     `VERIFICATION CODE: ${params.otpCode}`,
     "",
     `This code expires in ${OTP_EXPIRY_MINUTES} minutes and can only be used once.`,
     "",
-    "SECURITY WARNING: Never share this code with anyone. CampusBite staff will never ask for your OTP.",
-    "If you did not request this code, please ignore this email or contact support@campusbite.com.",
+    "SECURITY WARNING: Never share this code with anyone. Campteen staff will never ask for your OTP.",
+    "If you did not request this code, please ignore this email or contact support@campteen.com.",
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -168,7 +168,7 @@ export function buildCampusBiteOtpEmailHtml(params: {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td>
-                    <span style="display:inline-block;background-color:#f97316;color:#ffffff;font-weight:800;font-size:13px;padding:5px 10px;border-radius:8px;letter-spacing:0.5px;">CAMPUSBITE</span>
+                    <span style="display:inline-block;background-color:#f97316;color:#ffffff;font-weight:800;font-size:13px;padding:5px 10px;border-radius:8px;letter-spacing:0.5px;">CAMPTEEN</span>
                     <h1 style="margin:12px 0 0 0;color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.3px;">Email Verification Code</h1>
                   </td>
                 </tr>
@@ -182,7 +182,7 @@ export function buildCampusBiteOtpEmailHtml(params: {
                 Hello,
               </p>
               <p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#334155;">
-                Welcome to <strong>CampusBite</strong>! Use the six-digit verification code below to ${actionLabel}:
+                Welcome to <strong>Campteen</strong>! Use the six-digit verification code below to ${actionLabel}:
               </p>
               <!-- OTP Display Box -->
               <div style="background-color:#fff7ed;border:2px dashed #fdba74;border-radius:12px;padding:20px;text-align:center;margin:0 0 24px 0;">
@@ -196,12 +196,12 @@ export function buildCampusBiteOtpEmailHtml(params: {
               <!-- Security Warning -->
               <div style="background-color:#f8fafc;border-left:4px solid #1e3a5f;padding:12px 16px;border-radius:6px;margin:0 0 24px 0;">
                 <p style="margin:0;font-size:12px;line-height:1.5;color:#475569;">
-                  🔒 <strong>Security Notice:</strong> Never share this verification code with anyone. CampusBite administrators or restaurant staff will never ask you for your OTP.
+                  🔒 <strong>Security Notice:</strong> Never share this verification code with anyone. Campteen administrators or restaurant staff will never ask you for your OTP.
                 </p>
               </div>
               <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
                 Requested for: <strong style="color:#0f172a;">${params.recipientEmail}</strong><br />
-                Need assistance? Contact CampusBite Support at <a href="mailto:support@campusbite.com" style="color:#ea580c;text-decoration:none;font-weight:600;">support@campusbite.com</a>.
+                Need assistance? Contact Campteen Support at <a href="mailto:support@campteen.com" style="color:#ea580c;text-decoration:none;font-weight:600;">support@campteen.com</a>.
               </p>
             </td>
           </tr>
@@ -209,7 +209,7 @@ export function buildCampusBiteOtpEmailHtml(params: {
           <tr>
             <td style="background-color:#f1f5f9;padding:16px 32px;text-align:center;border-top:1px solid #e2e8f0;">
               <p style="margin:0;font-size:11px;color:#64748b;">
-                © ${new Date().getFullYear()} CampusBite • Smart Campus Dining & Canteen Operations
+                © ${new Date().getFullYear()} Campteen • Smart Campus Dining & Canteen Operations
               </p>
             </td>
           </tr>
@@ -222,6 +222,8 @@ export function buildCampusBiteOtpEmailHtml(params: {
 
   return { subject, html, text };
 }
+
+export const buildCampusBiteOtpEmailHtml = buildCampteenOtpEmailHtml;
 
 export interface SendOtpResult {
   verificationId: string;
@@ -350,7 +352,7 @@ async function sendEmailThroughProvider(params: {
   const port = Number(process.env.SMTP_PORT || 587);
   const user = (process.env.SMTP_USER || "").trim();
   const pass = (process.env.SMTP_PASS || "").trim();
-  const from = (process.env.SMTP_FROM || user || "no-reply@campusbite.com").trim();
+  const from = (process.env.SMTP_FROM || user || "no-reply@campteen.com").trim();
 
   if (!customNodemailerTransport && (!host || !user || !pass)) {
     lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
@@ -429,7 +431,7 @@ async function sendEmailThroughProvider(params: {
     });
   }
 
-  const template = buildCampusBiteOtpEmailHtml({
+  const template = buildCampteenOtpEmailHtml({
     otpCode: params.otpCode,
     purpose: params.purpose,
     recipientEmail: params.recipientEmail,

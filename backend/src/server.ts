@@ -40,7 +40,7 @@ app.use(
       if (!origin || origins.includes("*") || origins.includes(origin)) {
         callback(null, true);
       } else {
-        callback(new Error(`Origin ${origin} not permitted by CampusBite CORS`));
+        callback(new Error(`Origin ${origin} not permitted by Campteen CORS`));
       }
     },
     credentials: true,
@@ -49,7 +49,14 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: "10mb" }));
+app.use(
+  express.json({
+    limit: "10mb",
+    verify: (req, _res, buf) => {
+      (req as Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(cookieParser());
 app.use(compression());
@@ -123,7 +130,7 @@ export async function startV2Server() {
   await ensureV2Schema();
   return new Promise<void>((resolve) => {
     httpServer.listen(PORT, "0.0.0.0", () => {
-      console.log(`🚀 CampusBite Backend running on port ${PORT}`);
+      console.log(`🚀 Campteen Backend running on port ${PORT}`);
       resolve();
     });
   });

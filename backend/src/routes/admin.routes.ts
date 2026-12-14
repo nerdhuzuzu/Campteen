@@ -38,6 +38,7 @@ const createManagerSchema = z.object({
 
 // ── 1. Platform Overview & Real MySQL Intelligence Analytics (Section 9) ────
 router.get("/overview", async (req: Request, res: Response) => {
+  const period = String(req.query.period || "").toLowerCase();
   const startDate = req.query.startDate ? String(req.query.startDate) : null;
   const endDate = req.query.endDate ? String(req.query.endDate) : null;
   const canteenFilter = req.query.canteenId ? String(req.query.canteenId) : null;
@@ -47,6 +48,12 @@ router.get("/overview", async (req: Request, res: Response) => {
   if (startDate && endDate) {
     orderWhere += " AND DATE(o.created_at) >= ? AND DATE(o.created_at) <= ?";
     orderParams.push(startDate, endDate);
+  } else if (period === "daily") {
+    orderWhere += " AND DATE(o.created_at) = CURDATE()";
+  } else if (period === "weekly") {
+    orderWhere += " AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)";
+  } else if (period === "monthly") {
+    orderWhere += " AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)";
   }
   if (canteenFilter && canteenFilter !== "ALL") {
     orderWhere += " AND o.canteen_id = ?";
@@ -185,9 +192,70 @@ router.get("/overview", async (req: Request, res: Response) => {
   const orderingCusts = Number(retentionStats?.orderingCustomers || 0);
   const returningCusts = Number(retentionStats?.returningCustomers || 0);
 
+  const categoryPerformance = await queryRows<RowDataPacket[]>(
+    `SELECT
+       COALESCE(mc.name, 'General') AS category,
+       COALESCE(SUM(oi.quantity), 0) AS unitsSold,
+       COALESCE(SUM(oi.line_total), 0) AS revenue
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+     LEFT JOIN menu_categories mc ON mc.id = mi.category_id
+     ${orderWhere} AND o.status NOT IN ('REJECTED', 'CANCELLED')
+     GROUP BY COALESCE(mc.name, 'General')
+     ORDER BY unitsSold DESC, revenue DESC
+     LIMIT 10`,
+    orderParams
+  );
+
+  const dailyStatusTrends = await queryRows<RowDataPacket[]>(
+    `SELECT
+       DATE_FORMAT(o.created_at, '%Y-%m-%d') AS day,
+       COUNT(*) AS total,
+       SUM(CASE WHEN o.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed,
+       SUM(CASE WHEN o.status IN ('CANCELLED', 'REJECTED') THEN 1 ELSE 0 END) AS cancelled
+     FROM orders o
+     ${orderWhere}
+     GROUP BY DATE_FORMAT(o.created_at, '%Y-%m-%d')
+     ORDER BY day DESC
+     LIMIT 14`,
+    orderParams
+  );
+
+  const ratingsByCanteen = await queryRows<RowDataPacket[]>(
+    `SELECT
+       c.id AS canteenId,
+       c.name AS canteenName,
+       COALESCE(ROUND(AVG(CASE WHEN r.status = 'VISIBLE' THEN r.rating END), 2), 0) AS avgRating,
+       COUNT(CASE WHEN r.status = 'VISIBLE' THEN r.id END) AS totalReviews
+     FROM canteens c
+     LEFT JOIN reviews r ON r.canteen_id = c.id
+     WHERE c.is_deleted = 0
+     GROUP BY c.id, c.name
+     ORDER BY avgRating DESC, totalReviews DESC`
+  );
+
+  const inventoryWastageByCanteen = await queryRows<RowDataPacket[]>(
+    `SELECT
+       c.id AS canteenId,
+       c.name AS canteenName,
+       COUNT(DISTINCT CASE WHEN inv.is_deleted = 0 THEN inv.id END) AS inventoryItems,
+       SUM(CASE WHEN inv.is_deleted = 0 AND inv.quantity <= inv.min_threshold THEN 1 ELSE 0 END) AS lowStockCount,
+       SUM(CASE WHEN inv.is_deleted = 0 AND inv.quantity <= 0 THEN 1 ELSE 0 END) AS outOfStockCount,
+       COALESCE((SELECT SUM(im.quantity) FROM inventory_movements im WHERE im.canteen_id = c.id AND im.movement_type IN ('WASTAGE', 'EXPIRY')), 0) AS wastageQty,
+       COALESCE((SELECT SUM(im.quantity * COALESCE(im.unit_cost_snapshot, 0)) FROM inventory_movements im WHERE im.canteen_id = c.id AND im.movement_type IN ('WASTAGE', 'EXPIRY')), 0) AS wastageCost,
+       COALESCE((SELECT SUM(im.quantity * COALESCE(im.unit_cost_snapshot, 0)) FROM inventory_movements im WHERE im.canteen_id = c.id AND im.movement_type = 'CONSUMPTION'), 0) AS consumptionCost
+     FROM canteens c
+     LEFT JOIN inventory inv ON inv.canteen_id = c.id
+     WHERE c.is_deleted = 0
+     GROUP BY c.id, c.name
+     ORDER BY wastageCost DESC, c.name ASC`
+  );
+
   res.json({
     success: true,
     data: {
+      period: period || (startDate && endDate ? "custom" : "all"),
       summary: {
         totalEstablishments: Number(canteenStats?.totalEstablishments || 0),
         activeEstablishments: Number(canteenStats?.activeEstablishments || 0),
@@ -255,6 +323,10 @@ router.get("/overview", async (req: Request, res: Response) => {
         .map((f) => ({ ...f, day: f.date })),
       paymentMethodBreakdown,
       peakHours,
+      categoryPerformance,
+      dailyStatusTrends: [...dailyStatusTrends].reverse(),
+      ratingsByCanteen,
+      inventoryWastageByCanteen,
     },
   });
 });
@@ -944,15 +1016,91 @@ router.get("/orders", async (_req: Request, res: Response) => {
   res.json({ success: true, data: orders });
 });
 
-router.get("/payments", async (_req: Request, res: Response) => {
+router.get("/payments", async (req: Request, res: Response) => {
+  const search = String(req.query.search || "").trim();
+  const statusFilter = String(req.query.status || "ALL").toUpperCase();
+  const methodFilter = String(req.query.method || "ALL").toUpperCase();
+
+  const whereClauses: string[] = ["1=1"];
+  const params: unknown[] = [];
+
+  if (search) {
+    whereClauses.push(
+      `(p.transaction_ref LIKE ? OR p.gateway_payment_id LIKE ? OR p.gateway_order_id LIKE ? OR o.order_number LIKE ? OR u.full_name LIKE ? OR u.email LIKE ?)`
+    );
+    const s = `%${search}%`;
+    params.push(s, s, s, s, s, s);
+  }
+
+  if (statusFilter && statusFilter !== "ALL") {
+    if (statusFilter === "SUCCESS") {
+      whereClauses.push("p.status IN ('SUCCESS', 'CAPTURED')");
+    } else if (["PENDING", "FAILED", "REFUNDED", "CAPTURED"].includes(statusFilter)) {
+      whereClauses.push("p.status = ?");
+      params.push(statusFilter);
+    }
+  }
+
+  if (
+    methodFilter &&
+    methodFilter !== "ALL" &&
+    ["RAZORPAY", "WALLET", "CASH"].includes(methodFilter)
+  ) {
+    whereClauses.push("p.method = ?");
+    params.push(methodFilter);
+  }
+
   const payments = await queryRows<RowDataPacket[]>(
-    `SELECT p.*, u.full_name AS customer_name, o.order_number
+    `SELECT p.*,
+            u.full_name AS customer_name,
+            u.email AS customer_email,
+            o.order_number,
+            o.status AS order_status,
+            o.payment_status AS order_payment_status
      FROM payments p
      JOIN users u ON u.id = p.user_id
      LEFT JOIN orders o ON o.id = p.order_id
-     ORDER BY p.created_at DESC LIMIT 100`
+     WHERE ${whereClauses.join(" AND ")}
+     ORDER BY p.created_at DESC
+     LIMIT 200`,
+    params
   );
-  res.json({ success: true, data: payments });
+
+  const [paymentSummary] = await queryRows<RowDataPacket[]>(
+    `SELECT
+       COUNT(*) AS totalTransactions,
+       COALESCE(SUM(CASE WHEN status IN ('SUCCESS', 'CAPTURED') THEN amount ELSE 0 END), 0) AS totalCollections,
+       COALESCE(SUM(CASE WHEN method = 'RAZORPAY' AND status IN ('SUCCESS', 'CAPTURED') THEN amount ELSE 0 END), 0) AS totalOnlineCollections,
+       COALESCE(SUM(CASE WHEN method = 'WALLET' AND status IN ('SUCCESS', 'CAPTURED') THEN amount ELSE 0 END), 0) AS totalWalletCollections,
+       COALESCE(SUM(CASE WHEN method = 'CASH' AND status IN ('SUCCESS', 'CAPTURED') THEN amount ELSE 0 END), 0) AS totalCashCollections,
+       SUM(CASE WHEN status IN ('SUCCESS', 'CAPTURED') THEN 1 ELSE 0 END) AS successfulTransactions,
+       SUM(CASE WHEN method = 'RAZORPAY' AND status IN ('SUCCESS', 'CAPTURED') THEN 1 ELSE 0 END) AS successfulOnlineTransactions,
+       SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failedTransactions,
+       SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pendingTransactions,
+       SUM(CASE WHEN status = 'REFUNDED' THEN 1 ELSE 0 END) AS refundedTransactions,
+       COALESCE(SUM(CASE WHEN status = 'REFUNDED' THEN amount ELSE 0 END), 0) AS refundedAmount
+     FROM payments`
+  );
+
+  res.json({
+    success: true,
+    data: payments,
+    summary: {
+      totalTransactions: Number(paymentSummary?.totalTransactions || 0),
+      totalCollections: Number(paymentSummary?.totalCollections || 0),
+      totalOnlineCollections: Number(paymentSummary?.totalOnlineCollections || 0),
+      totalWalletCollections: Number(paymentSummary?.totalWalletCollections || 0),
+      totalCashCollections: Number(paymentSummary?.totalCashCollections || 0),
+      successfulTransactions: Number(paymentSummary?.successfulTransactions || 0),
+      successfulOnlineTransactions: Number(
+        paymentSummary?.successfulOnlineTransactions || 0
+      ),
+      failedTransactions: Number(paymentSummary?.failedTransactions || 0),
+      pendingTransactions: Number(paymentSummary?.pendingTransactions || 0),
+      refundedTransactions: Number(paymentSummary?.refundedTransactions || 0),
+      refundedAmount: Number(paymentSummary?.refundedAmount || 0),
+    },
+  });
 });
 
 router.get("/menu", async (_req: Request, res: Response) => {
@@ -972,6 +1120,7 @@ router.get("/inventory", async (_req: Request, res: Response) => {
     `SELECT inv.*, c.name AS canteen_name
      FROM inventory inv
      JOIN canteens c ON c.id = inv.canteen_id
+     WHERE inv.is_deleted = 0
      ORDER BY inv.updated_at DESC`
   );
   res.json({ success: true, data: items });
@@ -985,6 +1134,109 @@ router.get("/audit-logs", async (_req: Request, res: Response) => {
      ORDER BY a.created_at DESC LIMIT 150`
   );
   res.json({ success: true, data: logs });
+});
+
+router.get("/reviews", async (req: Request, res: Response) => {
+  const statusFilter = String(req.query.status || "ALL").toUpperCase();
+  const canteenFilter = req.query.canteenId ? String(req.query.canteenId) : "ALL";
+  let whereSql = "WHERE 1=1";
+  const params: unknown[] = [];
+
+  if (["VISIBLE", "HIDDEN", "REMOVED"].includes(statusFilter)) {
+    whereSql += " AND r.status = ?";
+    params.push(statusFilter);
+  }
+  if (canteenFilter && canteenFilter !== "ALL") {
+    whereSql += " AND r.canteen_id = ?";
+    params.push(canteenFilter);
+  }
+
+  const reviews = await queryRows<RowDataPacket[]>(
+    `SELECT r.*,
+            r.status AS moderation_status,
+            u.full_name AS customer_name,
+            u.email AS customer_email,
+            c.name AS canteen_name,
+            mi.name AS dish_name,
+            mi.name AS menu_item_name
+     FROM reviews r
+     JOIN users u ON u.id = r.customer_id
+     JOIN canteens c ON c.id = r.canteen_id
+     LEFT JOIN menu_items mi ON mi.id = r.menu_item_id
+     ${whereSql}
+     ORDER BY r.created_at DESC
+     LIMIT 150`,
+    params
+  );
+
+  res.json({ success: true, data: reviews });
+});
+
+router.patch("/reviews/:id/moderate", async (req: Request, res: Response) => {
+  const revId = String(req.params.id);
+  const { status, moderationNote } = req.body as {
+    status?: "VISIBLE" | "HIDDEN" | "REMOVED";
+    moderationNote?: string;
+  };
+
+  if (!status || !["VISIBLE", "HIDDEN", "REMOVED"].includes(status)) {
+    res.status(400).json({
+      success: false,
+      error: "Invalid moderation status. Must be VISIBLE, HIDDEN, or REMOVED.",
+    });
+    return;
+  }
+
+  const rows = await queryRows<RowDataPacket[]>(
+    "SELECT * FROM reviews WHERE id = ? LIMIT 1",
+    [revId]
+  );
+  const existing = rows[0];
+  if (!existing) {
+    res.status(404).json({ success: false, error: "Review not found." });
+    return;
+  }
+
+  await execQuery(
+    "UPDATE reviews SET status = ?, moderation_note = ? WHERE id = ?",
+    [status, moderationNote?.trim() || null, revId]
+  );
+
+  if (existing.menu_item_id) {
+    const [stats] = await queryRows<RowDataPacket[]>(
+      "SELECT COALESCE(AVG(rating), 0) AS avgRating, COUNT(*) AS totalReviews FROM reviews WHERE menu_item_id = ? AND status = 'VISIBLE'",
+      [existing.menu_item_id]
+    );
+    await execQuery(
+      "UPDATE menu_items SET avg_rating = ?, total_reviews = ? WHERE id = ?",
+      [
+        Number(stats?.avgRating || 0).toFixed(2),
+        Number(stats?.totalReviews || 0),
+        existing.menu_item_id,
+      ]
+    );
+  }
+
+  await execQuery(
+    `INSERT INTO audit_logs
+     (id, actor_id, actor_role, canteen_id, entity_type, entity_id, action, previous_name, new_name, metadata, ip_address)
+     VALUES (?, ?, 'ADMIN', ?, 'REVIEW', ?, 'MODERATE_REVIEW', ?, ?, ?, ?)`,
+    [
+      crypto.randomUUID(),
+      req.user!.id,
+      String(existing.canteen_id),
+      revId,
+      String(existing.status || ""),
+      status,
+      JSON.stringify({ moderationNote: moderationNote || null }),
+      req.ip,
+    ]
+  );
+
+  res.json({
+    success: true,
+    message: `Review marked as ${status}.`,
+  });
 });
 
 export default router;

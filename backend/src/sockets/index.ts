@@ -83,6 +83,19 @@ export function initSocketV2(httpServer: HttpServer): Server {
         socket.join(`establishment:${canteenId}`);
       }
     });
+
+    // Public anonymized pickup display board subscription (no PII transmitted)
+    socket.on("join:pickup", (canteenId: string) => {
+      if (typeof canteenId === "string" && canteenId.trim().length > 0) {
+        socket.join(`pickup:${canteenId.trim()}`);
+      }
+    });
+
+    socket.on("leave:pickup", (canteenId: string) => {
+      if (typeof canteenId === "string" && canteenId.trim().length > 0) {
+        socket.leave(`pickup:${canteenId.trim()}`);
+      }
+    });
   });
 
   return ioV2;

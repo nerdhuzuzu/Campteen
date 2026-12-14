@@ -9,6 +9,17 @@ import type { RowDataPacket } from "mysql2/promise";
 import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
+import { issueGatewayRefund } from "../services/razorpay.service.js";
+import {
+  assignTokenForOrder,
+  formatTokenDisplay,
+} from "../services/token.service.js";
+import {
+  deductInventoryForOrder,
+  syncMenuAvailabilityFromRecipes,
+  type InventorySyncResult,
+} from "../services/inventory.service.js";
+import { dispatchOrderPushNotification } from "../services/push.service.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -558,21 +569,103 @@ router.get("/orders", async (req: Request, res: Response) => {
   const canteenId = getAssignedCanteenId(req, res);
   if (!canteenId) return;
 
+  const paymentStatusFilter = String(req.query.paymentStatus || "ALL").toUpperCase();
+  const paymentMethodFilter = String(req.query.paymentMethod || "ALL").toUpperCase();
+  const viewMode = String(req.query.view || "").toLowerCase();
+
+  let extraWhere = "";
+  const params: unknown[] = [canteenId];
+
+  if (viewMode === "kds") {
+    extraWhere +=
+      " AND o.status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'READY') AND (o.payment_method != 'RAZORPAY' OR o.payment_status = 'PAID')";
+  }
+
+  if (
+    paymentStatusFilter &&
+    paymentStatusFilter !== "ALL" &&
+    ["PENDING", "PAID", "FAILED", "REFUNDED"].includes(paymentStatusFilter)
+  ) {
+    extraWhere += " AND o.payment_status = ?";
+    params.push(paymentStatusFilter);
+  }
+
+  if (
+    paymentMethodFilter &&
+    paymentMethodFilter !== "ALL" &&
+    ["CASH", "RAZORPAY", "WALLET"].includes(paymentMethodFilter)
+  ) {
+    extraWhere += " AND o.payment_method = ?";
+    params.push(paymentMethodFilter);
+  }
+
   const orders = await queryRows<RowDataPacket[]>(
-    `SELECT o.*, u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone
+    `SELECT o.*,
+            u.full_name AS customer_name,
+            u.email AS customer_email,
+            u.phone AS customer_phone,
+            p.id AS payment_record_id,
+            p.status AS payment_gateway_status,
+            p.gateway_order_id,
+            p.gateway_payment_id,
+            p.transaction_ref,
+            p.payment_channel,
+            p.failure_reason,
+            p.paid_at,
+            p.refund_id
      FROM orders o
      JOIN users u ON u.id = o.customer_id
-     WHERE o.canteen_id = ?
-     ORDER BY o.created_at DESC LIMIT 100`,
-    [canteenId]
+     LEFT JOIN payments p ON p.order_id = o.id
+     WHERE o.canteen_id = ? ${extraWhere}
+     ORDER BY ${viewMode === "kds" ? "o.created_at ASC" : "o.created_at DESC"} LIMIT 100`,
+    params
   );
 
+  const nowMs = Date.now();
   for (const order of orders) {
     const items = await queryRows<RowDataPacket[]>(
-      "SELECT * FROM order_items WHERE order_id = ?",
+      `SELECT oi.*, COALESCE(mi.preparation_time, 12) AS preparation_time
+       FROM order_items oi
+       LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+       WHERE oi.order_id = ?`,
       [order.id]
     );
     order.items = items;
+    order.pickup_token = formatTokenDisplay(order.token_number, order.order_number);
+    const maxPrepMinutes = items.reduce(
+      (max, it) => Math.max(max, Number(it.preparation_time || 12)),
+      10
+    );
+    const elapsedMinutes = Math.max(
+      0,
+      Math.floor((nowMs - new Date(order.created_at).getTime()) / 60000)
+    );
+    const isActive = ["PLACED", "ACCEPTED", "PREPARING", "READY"].includes(
+      String(order.status)
+    );
+    order.expected_prep_minutes = maxPrepMinutes;
+    order.elapsed_minutes = elapsedMinutes;
+    order.is_delayed = isActive && elapsedMinutes > maxPrepMinutes;
+  }
+
+  if (viewMode === "kds") {
+    const stageRank: Record<string, number> = {
+      PLACED: 1,
+      ACCEPTED: 2,
+      PREPARING: 3,
+      READY: 4,
+    };
+    orders.sort((a, b) => {
+      if (Boolean(a.is_delayed) !== Boolean(b.is_delayed)) {
+        return a.is_delayed ? -1 : 1;
+      }
+      const rankDiff =
+        (stageRank[String(a.status)] ?? 9) - (stageRank[String(b.status)] ?? 9);
+      if (rankDiff !== 0) return rankDiff;
+      return (
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+    });
   }
 
   res.json({ success: true, data: orders });
@@ -589,15 +682,21 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
       | "PREPARING"
       | "READY"
       | "COMPLETED"
+      | "CANCELLED"
       | "REJECTED";
     rejectionReason?: string;
   };
 
   if (
     !status ||
-    !["ACCEPTED", "PREPARING", "READY", "COMPLETED", "REJECTED"].includes(
-      status
-    )
+    ![
+      "ACCEPTED",
+      "PREPARING",
+      "READY",
+      "COMPLETED",
+      "CANCELLED",
+      "REJECTED",
+    ].includes(status)
   ) {
     res.status(400).json({
       success: false,
@@ -624,40 +723,111 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
     return;
   }
 
-  await withTransaction(async (conn) => {
+  const isCancelOrReject = status === "REJECTED" || status === "CANCELLED";
+
+  // Managers MUST NOT manually mark an unpaid online (Razorpay) order as accepted/completed/paid
+  if (
+    order.payment_method === "RAZORPAY" &&
+    order.payment_status !== "PAID" &&
+    !isCancelOrReject
+  ) {
+    res.status(400).json({
+      success: false,
+      error:
+        "Online Razorpay payment has not been verified yet. Managers cannot manually accept or complete unpaid online orders.",
+    });
+    return;
+  }
+
+  const txSync = await withTransaction(async (conn): Promise<InventorySyncResult | null> => {
+    let syncRes: InventorySyncResult | null = null;
+    const [lockedPayRows] = await conn.query<RowDataPacket[]>(
+      "SELECT * FROM payments WHERE order_id = ? LIMIT 1 FOR UPDATE",
+      [orderId]
+    );
+    const lockedPay = lockedPayRows[0];
+
+    // Only CASH orders become PAID upon counter completion; RAZORPAY payments can only become PAID via verified payment signature/webhook
     const nextPayStatus =
-      status === "COMPLETED"
+      status === "COMPLETED" && order.payment_method === "CASH"
         ? "PAID"
-        : status === "REJECTED" && order.payment_status === "PAID"
+        : isCancelOrReject && order.payment_status === "PAID"
           ? "REFUNDED"
           : order.payment_status;
 
+    const stageTimeColumn =
+      status === "ACCEPTED"
+        ? ", accepted_at = COALESCE(accepted_at, NOW())"
+        : status === "PREPARING"
+          ? ", preparing_at = COALESCE(preparing_at, NOW())"
+          : status === "READY"
+            ? ", ready_at = COALESCE(ready_at, NOW())"
+            : status === "COMPLETED"
+              ? ", completed_at = COALESCE(completed_at, NOW())"
+              : isCancelOrReject
+                ? ", cancelled_at = COALESCE(cancelled_at, NOW())"
+                : "";
+
     await conn.execute(
       `UPDATE orders
-       SET status = ?, payment_status = ?, rejection_reason = ?
+       SET status = ?, payment_status = ?, rejection_reason = ? ${stageTimeColumn}
        WHERE id = ?`,
       [
         status,
         nextPayStatus,
-        status === "REJECTED"
-          ? rejectionReason || "Order declined by kitchen"
+        isCancelOrReject
+          ? rejectionReason ||
+            (status === "CANCELLED"
+              ? "Order cancelled by canteen kitchen"
+              : "Order declined by kitchen")
           : order.rejection_reason,
         orderId,
       ]
     );
 
-    if (status === "COMPLETED") {
+    if (!isCancelOrReject) {
+      await assignTokenForOrder(conn, orderId, canteenId);
+    }
+
+    if (status === "ACCEPTED") {
+      const deductRes = await deductInventoryForOrder(conn, {
+        orderId,
+        orderNumber: String(order.order_number),
+        canteenId,
+        actorUserId: req.user?.id || null,
+      });
+      syncRes = deductRes.sync;
+    }
+
+    if (status === "COMPLETED" && order.payment_method === "CASH") {
       await conn.execute(
-        "UPDATE payments SET status = 'CAPTURED' WHERE order_id = ?",
+        "UPDATE payments SET status = 'SUCCESS', paid_at = COALESCE(paid_at, NOW()) WHERE order_id = ?",
         [orderId]
       );
     }
 
-    // If REJECTED and paid via WALLET, refund the customer's wallet balance & ledger
-    if (status === "REJECTED" && order.payment_status === "PAID") {
+    // If REJECTED or CANCELLED and paid via WALLET or RAZORPAY, process refund record
+    if (isCancelOrReject && order.payment_status === "PAID") {
+      let refundId: string | null = null;
+      if (
+        order.payment_method === "RAZORPAY" &&
+        lockedPay?.gateway_payment_id
+      ) {
+        try {
+          const refRes = await issueGatewayRefund({
+            razorpayPaymentId: String(lockedPay.gateway_payment_id),
+            amountInr: Number(order.total_amount),
+            orderNumber: String(order.order_number),
+          });
+          refundId = refRes.refundId;
+        } catch {
+          // Proceed with refund state tracking and audit log
+        }
+      }
+
       await conn.execute(
-        "UPDATE payments SET status = 'REFUNDED' WHERE order_id = ?",
-        [orderId]
+        "UPDATE payments SET status = 'REFUNDED', refund_id = COALESCE(?, refund_id) WHERE order_id = ?",
+        [refundId, orderId]
       );
       if (order.payment_method === "WALLET") {
         await conn.execute(
@@ -677,7 +847,7 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
             order.total_amount,
             uRow[0]?.wallet_balance ?? 0,
             orderId,
-            `Refund for rejected order ${order.order_number}`,
+            `Refund for ${status.toLowerCase()} order ${order.order_number}`,
           ]
         );
       }
@@ -690,12 +860,13 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
         crypto.randomUUID(),
         order.customer_id,
         `Order ${order.order_number} is ${status}`,
-        status === "REJECTED"
-          ? `Your order was rejected: ${rejectionReason || "Unavailable"}`
+        isCancelOrReject
+          ? `Your order was ${status.toLowerCase()}: ${rejectionReason || "Unavailable"}`
           : `Your order at ${order.canteen_name_snapshot} is now ${status}.`,
         JSON.stringify({ orderId, status, rejectionReason }),
       ]
     );
+    return syncRes;
   });
 
   const [updated] = await queryRows<RowDataPacket[]>(
@@ -703,11 +874,18 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
     [orderId]
   );
 
-  // Broadcast live update to Customer, Manager, and Admin rooms after DB commit
+  const pickupToken = formatTokenDisplay(
+    updated.token_number,
+    updated.order_number
+  );
+
+  // Broadcast live update to Customer, Manager, Pickup Display, and Admin rooms after DB commit
   if (ioV2) {
     const payload = {
       orderId,
       orderNumber: updated.order_number,
+      tokenNumber: updated.token_number ? Number(updated.token_number) : null,
+      pickupToken,
       canteenId,
       customerId: updated.customer_id,
       status: updated.status,
@@ -716,8 +894,36 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
     };
     ioV2.to(`user:${updated.customer_id}`).emit("order:updated", payload);
     ioV2.to(`establishment:${canteenId}`).emit("order:updated", payload);
+    ioV2.to(`pickup:${canteenId}`).emit("pickup:updated", payload);
     ioV2.to("admin").emit("order:updated", payload);
+
+    if (
+      txSync &&
+      (txSync.disabledMenuItemIds.length > 0 ||
+        txSync.reenabledMenuItemIds.length > 0)
+    ) {
+      ioV2.to("public").emit("menu:updated", { canteenId });
+      ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+    }
+    if (txSync && txSync.lowStockItems.length > 0) {
+      ioV2.to(`establishment:${canteenId}`).emit("inventory:low_stock", {
+        canteenId,
+        items: txSync.lowStockItems,
+      });
+    }
   }
+
+  void dispatchOrderPushNotification({
+    userId: String(updated.customer_id),
+    orderId,
+    orderNumber: String(updated.order_number),
+    pickupToken,
+    canteenName: String(updated.canteen_name_snapshot || "Outlet"),
+    status: String(updated.status),
+    rejectionReason: updated.rejection_reason
+      ? String(updated.rejection_reason)
+      : null,
+  }).catch(() => {});
 
   res.json({
     success: true,
@@ -726,13 +932,13 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
   });
 });
 
-// ── 5. Smart Inventory & Stock Movements ────────────────────────────────────
+// ── 5. Smart Inventory, Recipes & Stock Movements ───────────────────────────
 router.get("/inventory", async (req: Request, res: Response) => {
   const canteenId = getAssignedCanteenId(req, res);
   if (!canteenId) return;
 
   const items = await queryRows<RowDataPacket[]>(
-    "SELECT * FROM inventory WHERE canteen_id = ? ORDER BY item_name ASC",
+    "SELECT * FROM inventory WHERE canteen_id = ? AND is_deleted = 0 ORDER BY item_name ASC",
     [canteenId]
   );
   const movements = await queryRows<RowDataPacket[]>(
@@ -740,18 +946,30 @@ router.get("/inventory", async (req: Request, res: Response) => {
      FROM inventory_movements im
      JOIN inventory inv ON inv.id = im.inventory_id
      WHERE im.canteen_id = ?
-     ORDER BY im.created_at DESC LIMIT 30`,
+     ORDER BY im.created_at DESC LIMIT 50`,
     [canteenId]
   );
+
+  const mappedItems = items.map((i) => ({
+    ...i,
+    isLowStock: Number(i.quantity) <= Number(i.min_threshold),
+    isOutOfStock: Number(i.quantity) <= 0,
+    stockValue: Number((Number(i.quantity) * Number(i.unit_cost || 0)).toFixed(2)),
+  }));
 
   res.json({
     success: true,
     data: {
-      items: items.map((i) => ({
-        ...i,
-        isLowStock: Number(i.quantity) <= Number(i.min_threshold),
-      })),
+      items: mappedItems,
       movements,
+      summary: {
+        totalItems: mappedItems.length,
+        lowStockCount: mappedItems.filter((i) => i.isLowStock).length,
+        outOfStockCount: mappedItems.filter((i) => i.isOutOfStock).length,
+        totalInventoryValue: Number(
+          mappedItems.reduce((sum, i) => sum + i.stockValue, 0).toFixed(2)
+        ),
+      },
     },
   });
 });
@@ -770,35 +988,68 @@ router.post("/inventory", async (req: Request, res: Response) => {
   }
 
   const d = parsed.data;
+  const trimmedName = d.itemName.trim();
   const invId = crypto.randomUUID();
 
-  await withTransaction(async (conn) => {
-    await conn.execute(
-      `INSERT INTO inventory (id, canteen_id, item_name, unit, quantity, min_threshold, unit_cost)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        invId,
-        canteenId,
-        d.itemName.trim(),
-        d.unit,
-        d.quantity,
-        d.minThreshold,
-        d.unitCost,
-      ]
-    );
-
-    if (d.quantity > 0) {
-      await conn.execute(
-        `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, reason, performed_by)
-         VALUES (?, ?, ?, 'PURCHASE', ?, 'Initial stock entry', ?)`,
-        [crypto.randomUUID(), invId, canteenId, d.quantity, req.user!.id]
+  try {
+    await withTransaction(async (conn) => {
+      const [existing] = await conn.query<RowDataPacket[]>(
+        "SELECT id, is_deleted FROM inventory WHERE canteen_id = ? AND item_name = ? LIMIT 1",
+        [canteenId, trimmedName]
       );
-    }
-  });
+      if (existing[0]) {
+        if (Number(existing[0].is_deleted) === 1) {
+          await conn.execute(
+            `UPDATE inventory
+             SET unit = ?, quantity = ?, min_threshold = ?, unit_cost = ?, is_deleted = 0
+             WHERE id = ? AND canteen_id = ?`,
+            [d.unit, d.quantity, d.minThreshold, d.unitCost, existing[0].id, canteenId]
+          );
+          if (d.quantity > 0) {
+            await conn.execute(
+              `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, unit_cost_snapshot, reason, performed_by)
+               VALUES (?, ?, ?, 'PURCHASE', ?, ?, 'Re-activated inventory item', ?)`,
+              [crypto.randomUUID(), existing[0].id, canteenId, d.quantity, d.unitCost, req.user!.id]
+            );
+          }
+          return;
+        }
+        throw new Error(`Ingredient "${trimmedName}" already exists in your inventory.`);
+      }
+
+      await conn.execute(
+        `INSERT INTO inventory (id, canteen_id, item_name, unit, quantity, min_threshold, unit_cost)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          invId,
+          canteenId,
+          trimmedName,
+          d.unit,
+          d.quantity,
+          d.minThreshold,
+          d.unitCost,
+        ]
+      );
+
+      if (d.quantity > 0) {
+        await conn.execute(
+          `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, unit_cost_snapshot, reason, performed_by)
+           VALUES (?, ?, ?, 'PURCHASE', ?, ?, 'Initial stock entry', ?)`,
+          [crypto.randomUUID(), invId, canteenId, d.quantity, d.unitCost, req.user!.id]
+        );
+      }
+    });
+  } catch (err) {
+    res.status(400).json({
+      success: false,
+      error: (err as Error).message || "Could not create inventory item.",
+    });
+    return;
+  }
 
   const [created] = await queryRows<RowDataPacket[]>(
-    "SELECT * FROM inventory WHERE id = ?",
-    [invId]
+    "SELECT * FROM inventory WHERE canteen_id = ? AND item_name = ? LIMIT 1",
+    [canteenId, trimmedName]
   );
   res.status(201).json({
     success: true,
@@ -807,16 +1058,132 @@ router.post("/inventory", async (req: Request, res: Response) => {
   });
 });
 
+router.put("/inventory/:id", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const invId = String(req.params.id);
+  const parsed = inventoryItemSchema
+    .omit({ quantity: true })
+    .partial()
+    .safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: "Invalid inventory update payload.",
+    });
+    return;
+  }
+
+  const rows = await queryRows<RowDataPacket[]>(
+    "SELECT * FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
+    [invId, canteenId]
+  );
+  if (!rows[0]) {
+    res.status(404).json({ success: false, error: "Inventory item not found." });
+    return;
+  }
+
+  const cur = rows[0];
+  const d = parsed.data;
+  await execQuery(
+    `UPDATE inventory
+     SET item_name = ?, unit = ?, min_threshold = ?, unit_cost = ?
+     WHERE id = ? AND canteen_id = ?`,
+    [
+      d.itemName?.trim() || cur.item_name,
+      d.unit?.trim() || cur.unit,
+      d.minThreshold ?? cur.min_threshold,
+      d.unitCost ?? cur.unit_cost,
+      invId,
+      canteenId,
+    ]
+  );
+
+  const [updated] = await queryRows<RowDataPacket[]>(
+    "SELECT * FROM inventory WHERE id = ?",
+    [invId]
+  );
+  res.json({
+    success: true,
+    message: "Inventory item updated.",
+    data: updated,
+  });
+});
+
+router.delete("/inventory/:id", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const invId = String(req.params.id);
+  const rows = await queryRows<RowDataPacket[]>(
+    "SELECT * FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
+    [invId, canteenId]
+  );
+  if (!rows[0]) {
+    res.status(404).json({ success: false, error: "Inventory item not found." });
+    return;
+  }
+
+  const sync = await withTransaction(async (conn) => {
+    await conn.execute(
+      "UPDATE inventory SET is_deleted = 1 WHERE id = ? AND canteen_id = ?",
+      [invId, canteenId]
+    );
+    await conn.execute(
+      "DELETE FROM menu_item_recipes WHERE inventory_id = ? AND canteen_id = ?",
+      [invId, canteenId]
+    );
+    return syncMenuAvailabilityFromRecipes(conn, canteenId);
+  });
+
+  if (
+    ioV2 &&
+    (sync.disabledMenuItemIds.length > 0 ||
+      sync.reenabledMenuItemIds.length > 0)
+  ) {
+    ioV2.to("public").emit("menu:updated", { canteenId });
+    ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+  }
+
+  res.json({ success: true, message: "Inventory item deleted." });
+});
+
 router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
   const canteenId = getAssignedCanteenId(req, res);
   if (!canteenId) return;
 
   const invId = String(req.params.id);
-  const { movementType, quantity, reason } = req.body as {
-    movementType: "PURCHASE" | "CONSUMPTION" | "WASTAGE" | "ADJUSTMENT";
+  const { movementType, quantity, reason, direction } = req.body as {
+    movementType:
+      | "PURCHASE"
+      | "RESTOCK"
+      | "CONSUMPTION"
+      | "WASTAGE"
+      | "EXPIRY"
+      | "ADJUSTMENT";
     quantity: number;
     reason?: string;
+    direction?: "ADD" | "DEDUCT";
   };
+
+  if (
+    ![
+      "PURCHASE",
+      "RESTOCK",
+      "CONSUMPTION",
+      "WASTAGE",
+      "EXPIRY",
+      "ADJUSTMENT",
+    ].includes(movementType)
+  ) {
+    res.status(400).json({
+      success: false,
+      error: "Invalid movement type.",
+    });
+    return;
+  }
 
   const qty = Number(quantity);
   if (!qty || qty <= 0) {
@@ -828,7 +1195,7 @@ router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
   }
 
   const rows = await queryRows<RowDataPacket[]>(
-    "SELECT * FROM inventory WHERE id = ? AND canteen_id = ? LIMIT 1",
+    "SELECT * FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
     [invId, canteenId]
   );
   if (rows.length === 0) {
@@ -840,7 +1207,13 @@ router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
   }
 
   const currentQty = Number(rows[0].quantity);
-  const isDeduct = movementType === "CONSUMPTION" || movementType === "WASTAGE";
+  const unitCost = Number(rows[0].unit_cost || 0);
+  const isDeduct =
+    movementType === "CONSUMPTION" ||
+    movementType === "WASTAGE" ||
+    movementType === "EXPIRY" ||
+    (movementType === "ADJUSTMENT" && direction === "DEDUCT");
+
   if (isDeduct && currentQty < qty) {
     res.status(400).json({
       success: false,
@@ -849,27 +1222,45 @@ router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
     return;
   }
 
-  const nextQty = isDeduct ? currentQty - qty : currentQty + qty;
+  const nextQty = Number((isDeduct ? currentQty - qty : currentQty + qty).toFixed(2));
 
-  await withTransaction(async (conn) => {
+  const sync = await withTransaction(async (conn) => {
     await conn.execute("UPDATE inventory SET quantity = ? WHERE id = ?", [
       nextQty,
       invId,
     ]);
     await conn.execute(
-      `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, reason, performed_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, unit_cost_snapshot, reason, performed_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         crypto.randomUUID(),
         invId,
         canteenId,
         movementType,
         qty,
-        reason || movementType,
+        unitCost,
+        reason?.trim() || `${movementType} entry`,
         req.user!.id,
       ]
     );
+    return syncMenuAvailabilityFromRecipes(conn, canteenId);
   });
+
+  if (ioV2) {
+    if (
+      sync.disabledMenuItemIds.length > 0 ||
+      sync.reenabledMenuItemIds.length > 0
+    ) {
+      ioV2.to("public").emit("menu:updated", { canteenId });
+      ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+    }
+    if (sync.lowStockItems.length > 0) {
+      ioV2.to(`establishment:${canteenId}`).emit("inventory:low_stock", {
+        canteenId,
+        items: sync.lowStockItems,
+      });
+    }
+  }
 
   const [updated] = await queryRows<RowDataPacket[]>(
     "SELECT * FROM inventory WHERE id = ?",
@@ -879,6 +1270,114 @@ router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
     success: true,
     message: "Inventory stock updated.",
     data: updated,
+    disabledMenuItems: sync.disabledMenuItemIds,
+  });
+});
+
+// ── 5b. Dish-to-Ingredient Recipe Mapping ────────────────────────────────────
+router.get("/recipes", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const recipes = await queryRows<RowDataPacket[]>(
+    `SELECT r.id, r.menu_item_id, r.inventory_id, r.quantity_required,
+            mi.name AS menu_item_name,
+            inv.item_name AS ingredient_name,
+            inv.unit AS ingredient_unit,
+            inv.quantity AS ingredient_stock
+     FROM menu_item_recipes r
+     JOIN menu_items mi ON mi.id = r.menu_item_id AND mi.is_deleted = 0
+     JOIN inventory inv ON inv.id = r.inventory_id AND inv.is_deleted = 0
+     WHERE r.canteen_id = ?
+     ORDER BY mi.name ASC, inv.item_name ASC`,
+    [canteenId]
+  );
+
+  res.json({ success: true, data: recipes });
+});
+
+router.put("/recipes/:menuItemId", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const menuItemId = String(req.params.menuItemId);
+  const { ingredients } = req.body as {
+    ingredients?: Array<{ inventoryId: string; quantityRequired: number }>;
+  };
+
+  const [item] = await queryRows<RowDataPacket[]>(
+    "SELECT id FROM menu_items WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
+    [menuItemId, canteenId]
+  );
+  if (!item) {
+    res.status(404).json({ success: false, error: "Menu item not found." });
+    return;
+  }
+
+  const cleanList = (ingredients || [])
+    .map((ing) => ({
+      inventoryId: String(ing.inventoryId || ""),
+      quantityRequired: Number(ing.quantityRequired),
+    }))
+    .filter((ing) => ing.inventoryId && ing.quantityRequired > 0);
+
+  for (const ing of cleanList) {
+    const [invRow] = await queryRows<RowDataPacket[]>(
+      "SELECT id FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
+      [ing.inventoryId, canteenId]
+    );
+    if (!invRow) {
+      res.status(400).json({
+        success: false,
+        error: "All recipe ingredients must belong to your canteen inventory.",
+      });
+      return;
+    }
+  }
+
+  const sync = await withTransaction(async (conn) => {
+    await conn.execute(
+      "DELETE FROM menu_item_recipes WHERE menu_item_id = ? AND canteen_id = ?",
+      [menuItemId, canteenId]
+    );
+    for (const ing of cleanList) {
+      await conn.execute(
+        `INSERT INTO menu_item_recipes (id, canteen_id, menu_item_id, inventory_id, quantity_required)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          crypto.randomUUID(),
+          canteenId,
+          menuItemId,
+          ing.inventoryId,
+          ing.quantityRequired,
+        ]
+      );
+    }
+    return syncMenuAvailabilityFromRecipes(conn, canteenId);
+  });
+
+  if (
+    ioV2 &&
+    (sync.disabledMenuItemIds.length > 0 ||
+      sync.reenabledMenuItemIds.length > 0)
+  ) {
+    ioV2.to("public").emit("menu:updated", { canteenId });
+    ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+  }
+
+  const saved = await queryRows<RowDataPacket[]>(
+    `SELECT r.id, r.menu_item_id, r.inventory_id, r.quantity_required,
+            inv.item_name AS ingredient_name, inv.unit AS ingredient_unit
+     FROM menu_item_recipes r
+     JOIN inventory inv ON inv.id = r.inventory_id
+     WHERE r.menu_item_id = ? AND r.canteen_id = ?`,
+    [menuItemId, canteenId]
+  );
+
+  res.json({
+    success: true,
+    message: "Dish recipe saved and stock availability synced.",
+    data: saved,
   });
 });
 
@@ -887,14 +1386,33 @@ router.get("/analytics", async (req: Request, res: Response) => {
   const canteenId = getAssignedCanteenId(req, res);
   if (!canteenId) return;
 
+  const period = String(req.query.period || "").toLowerCase();
   const startDate = req.query.startDate ? String(req.query.startDate) : null;
   const endDate = req.query.endDate ? String(req.query.endDate) : null;
   let dateWhere = "";
+  let joinDateWhere = "";
+  let mvDateWhere = "";
   const dateParams: unknown[] = [canteenId];
+  const mvDateParams: unknown[] = [canteenId];
 
   if (startDate && endDate) {
     dateWhere = "AND DATE(created_at) >= ? AND DATE(created_at) <= ?";
+    joinDateWhere = "AND DATE(o.created_at) >= ? AND DATE(o.created_at) <= ?";
+    mvDateWhere = "AND DATE(created_at) >= ? AND DATE(created_at) <= ?";
     dateParams.push(startDate, endDate);
+    mvDateParams.push(startDate, endDate);
+  } else if (period === "daily") {
+    dateWhere = "AND DATE(created_at) = CURDATE()";
+    joinDateWhere = "AND DATE(o.created_at) = CURDATE()";
+    mvDateWhere = "AND DATE(created_at) = CURDATE()";
+  } else if (period === "weekly") {
+    dateWhere = "AND created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)";
+    joinDateWhere = "AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)";
+    mvDateWhere = "AND created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)";
+  } else if (period === "monthly") {
+    dateWhere = "AND created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)";
+    joinDateWhere = "AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)";
+    mvDateWhere = "AND created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)";
   }
 
   const [establishment] = await queryRows<RowDataPacket[]>(
@@ -950,10 +1468,10 @@ router.get("/analytics", async (req: Request, res: Response) => {
      JOIN orders o ON o.id = oi.order_id
      LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
      LEFT JOIN menu_categories mc ON mc.id = mi.category_id
-     WHERE o.canteen_id = ? AND o.status NOT IN ('REJECTED', 'CANCELLED')
+     WHERE o.canteen_id = ? AND o.status NOT IN ('REJECTED', 'CANCELLED') ${joinDateWhere}
      GROUP BY COALESCE(mc.name, 'General')
      ORDER BY revenue DESC`,
-    [canteenId]
+    dateParams
   );
 
   // Item-wise Sales & Performance (Best & Lowest Selling)
@@ -968,16 +1486,16 @@ router.get("/analytics", async (req: Request, res: Response) => {
        mi.avg_rating,
        mi.total_reviews,
        COALESCE(mc.name, 'General') AS category_name,
-       COALESCE(SUM(CASE WHEN o.status NOT IN ('REJECTED', 'CANCELLED') THEN oi.quantity ELSE 0 END), 0) AS units_sold,
-       COALESCE(SUM(CASE WHEN o.status NOT IN ('REJECTED', 'CANCELLED') THEN oi.line_total ELSE 0 END), 0) AS revenue
+       COALESCE(SUM(CASE WHEN o.id IS NOT NULL AND o.status NOT IN ('REJECTED', 'CANCELLED') THEN oi.quantity ELSE 0 END), 0) AS units_sold,
+       COALESCE(SUM(CASE WHEN o.id IS NOT NULL AND o.status NOT IN ('REJECTED', 'CANCELLED') THEN oi.line_total ELSE 0 END), 0) AS revenue
      FROM menu_items mi
      LEFT JOIN menu_categories mc ON mc.id = mi.category_id
      LEFT JOIN order_items oi ON oi.menu_item_id = mi.id
-     LEFT JOIN orders o ON o.id = oi.order_id
+     LEFT JOIN orders o ON o.id = oi.order_id ${joinDateWhere}
      WHERE mi.canteen_id = ? AND mi.is_deleted = 0
      GROUP BY mi.id
      ORDER BY revenue DESC, units_sold DESC`,
-    [canteenId]
+    startDate && endDate ? [startDate, endDate, canteenId] : [canteenId]
   );
 
   // Peak Ordering Hours
@@ -987,10 +1505,10 @@ router.get("/analytics", async (req: Request, res: Response) => {
        COUNT(*) AS orders,
        COALESCE(SUM(CASE WHEN status NOT IN ('REJECTED', 'CANCELLED') THEN total_amount ELSE 0 END), 0) AS revenue
      FROM orders
-     WHERE canteen_id = ?
+     WHERE canteen_id = ? ${dateWhere}
      GROUP BY hour
      ORDER BY hour ASC`,
-    [canteenId]
+    dateParams
   );
 
   // Peak Business Days
@@ -1000,10 +1518,10 @@ router.get("/analytics", async (req: Request, res: Response) => {
        COUNT(*) AS orders,
        COALESCE(SUM(CASE WHEN status NOT IN ('REJECTED', 'CANCELLED') THEN total_amount ELSE 0 END), 0) AS revenue
      FROM orders
-     WHERE canteen_id = ?
+     WHERE canteen_id = ? ${dateWhere}
      GROUP BY dayName
      ORDER BY orders DESC`,
-    [canteenId]
+    dateParams
   );
 
   // Payment Method Breakdown
@@ -1013,10 +1531,10 @@ router.get("/analytics", async (req: Request, res: Response) => {
        COUNT(*) AS orders,
        COALESCE(SUM(CASE WHEN status NOT IN ('REJECTED', 'CANCELLED') THEN total_amount ELSE 0 END), 0) AS revenue
      FROM orders
-     WHERE canteen_id = ?
+     WHERE canteen_id = ? ${dateWhere}
      GROUP BY payment_method
      ORDER BY revenue DESC`,
-    [canteenId]
+    dateParams
   );
 
   // 8.3 Inventory Analytics (Valuation, Low-Stock, Out-of-Stock, Consumption vs Wastage)
@@ -1024,18 +1542,60 @@ router.get("/analytics", async (req: Request, res: Response) => {
     `SELECT id, item_name, unit, quantity, min_threshold, unit_cost,
             (quantity * unit_cost) AS stock_value
      FROM inventory
-     WHERE canteen_id = ?
+     WHERE canteen_id = ? AND is_deleted = 0
      ORDER BY quantity ASC`,
     [canteenId]
   );
 
   const [invMovementStats] = await queryRows<RowDataPacket[]>(
     `SELECT
-       COALESCE(SUM(CASE WHEN movement_type = 'PURCHASE' THEN quantity ELSE 0 END), 0) AS totalPurchasedQty,
+       COALESCE(SUM(CASE WHEN movement_type IN ('PURCHASE', 'RESTOCK') THEN quantity ELSE 0 END), 0) AS totalPurchasedQty,
        COALESCE(SUM(CASE WHEN movement_type = 'CONSUMPTION' THEN quantity ELSE 0 END), 0) AS totalConsumedQty,
-       COALESCE(SUM(CASE WHEN movement_type = 'WASTAGE' THEN quantity ELSE 0 END), 0) AS totalWastageQty
+       COALESCE(SUM(CASE WHEN movement_type = 'CONSUMPTION' THEN quantity * COALESCE(unit_cost_snapshot, 0) ELSE 0 END), 0) AS consumptionCost,
+       COALESCE(SUM(CASE WHEN movement_type IN ('WASTAGE', 'EXPIRY') THEN quantity ELSE 0 END), 0) AS totalWastageQty,
+       COALESCE(SUM(CASE WHEN movement_type IN ('WASTAGE', 'EXPIRY') THEN quantity * COALESCE(unit_cost_snapshot, 0) ELSE 0 END), 0) AS wastageCost,
+       COALESCE(SUM(CASE WHEN movement_type = 'WASTAGE' THEN quantity ELSE 0 END), 0) AS spoilageQty,
+       COALESCE(SUM(CASE WHEN movement_type = 'EXPIRY' THEN quantity ELSE 0 END), 0) AS expiryQty
      FROM inventory_movements
-     WHERE canteen_id = ?`,
+     WHERE canteen_id = ? ${mvDateWhere}`,
+    mvDateParams
+  );
+
+  const wastageBreakdown = await queryRows<RowDataPacket[]>(
+    `SELECT
+       inv.id,
+       inv.item_name,
+       inv.unit,
+       im.movement_type,
+       COALESCE(SUM(im.quantity), 0) AS quantity,
+       COALESCE(SUM(im.quantity * COALESCE(im.unit_cost_snapshot, inv.unit_cost, 0)), 0) AS cost
+     FROM inventory_movements im
+     JOIN inventory inv ON inv.id = im.inventory_id
+     WHERE im.canteen_id = ? AND im.movement_type IN ('WASTAGE', 'EXPIRY') ${
+       startDate && endDate
+         ? "AND DATE(im.created_at) >= ? AND DATE(im.created_at) <= ?"
+         : period === "daily"
+           ? "AND DATE(im.created_at) = CURDATE()"
+           : period === "weekly"
+             ? "AND im.created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
+             : period === "monthly"
+               ? "AND im.created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)"
+               : ""
+     }
+     GROUP BY inv.id, inv.item_name, inv.unit, im.movement_type
+     ORDER BY cost DESC, quantity DESC
+     LIMIT 15`,
+    mvDateParams
+  );
+
+  const [reviewStats] = await queryRows<RowDataPacket[]>(
+    `SELECT
+       COUNT(*) AS totalReviews,
+       COALESCE(ROUND(AVG(rating), 2), 0) AS averageRating,
+       SUM(CASE WHEN target_type = 'CANTEEN' THEN 1 ELSE 0 END) AS canteenReviewsCount,
+       SUM(CASE WHEN target_type = 'MENU_ITEM' THEN 1 ELSE 0 END) AS itemReviewsCount
+     FROM reviews
+     WHERE canteen_id = ? AND status = 'VISIBLE'`,
     [canteenId]
   );
 
@@ -1049,6 +1609,17 @@ router.get("/analytics", async (req: Request, res: Response) => {
     (sum, i) => sum + Number(i.stock_value || 0),
     0
   );
+  const consumptionCost = Number(invMovementStats?.consumptionCost || 0);
+  const wastageCost = Number(invMovementStats?.wastageCost || 0);
+  const hasCostData =
+    inventoryItems.some((i) => Number(i.unit_cost || 0) > 0) ||
+    consumptionCost > 0 ||
+    wastageCost > 0;
+  const estimatedExpenses = Number((consumptionCost + wastageCost).toFixed(2));
+  const totalRevenueVal = Number(stats?.totalRevenue || 0);
+  const estimatedGrossProfit = hasCostData
+    ? Number((totalRevenueVal - estimatedExpenses).toFixed(2))
+    : null;
 
   const avgPrepTimeConfig = Number(
     itemPerformance.length > 0
@@ -1061,6 +1632,7 @@ router.get("/analytics", async (req: Request, res: Response) => {
     success: true,
     data: {
       establishment,
+      period: period || (startDate && endDate ? "custom" : "all"),
       summary: {
         todayOrders: Number(stats?.todayOrders || 0),
         todayRevenue: Number(stats?.todayRevenue || 0),
@@ -1068,7 +1640,7 @@ router.get("/analytics", async (req: Request, res: Response) => {
         monthlyRevenue: Number(stats?.monthlyRevenue || 0),
         annualRevenue: Number(stats?.annualRevenue || 0),
         totalOrders: Number(stats?.totalOrders || 0),
-        totalRevenue: Number(stats?.totalRevenue || 0),
+        totalRevenue: totalRevenueVal,
         avgOrderValue: Number(Number(stats?.avgOrderValue || 0).toFixed(2)),
         averageOrderValue: Number(Number(stats?.avgOrderValue || 0).toFixed(2)),
         completedOrders: Number(stats?.completedOrders || 0),
@@ -1090,8 +1662,26 @@ router.get("/analytics", async (req: Request, res: Response) => {
         purchasedQty: Number(invMovementStats?.totalPurchasedQty || 0),
         totalConsumedQty: Number(invMovementStats?.totalConsumedQty || 0),
         consumedQty: Number(invMovementStats?.totalConsumedQty || 0),
+        consumptionCost: Number(consumptionCost.toFixed(2)),
         totalWastageQty: Number(invMovementStats?.totalWastageQty || 0),
         wastageQty: Number(invMovementStats?.totalWastageQty || 0),
+        spoilageQty: Number(invMovementStats?.spoilageQty || 0),
+        expiryQty: Number(invMovementStats?.expiryQty || 0),
+        wastageCost: Number(wastageCost.toFixed(2)),
+        hasCostData,
+        estimatedExpenses,
+        estimatedGrossProfit,
+        averageRating: Number(reviewStats?.averageRating || 0),
+        totalReviews: Number(reviewStats?.totalReviews || 0),
+        canteenReviewsCount: Number(reviewStats?.canteenReviewsCount || 0),
+        itemReviewsCount: Number(reviewStats?.itemReviewsCount || 0),
+      },
+      wastageBreakdown,
+      ratingSummary: {
+        averageRating: Number(reviewStats?.averageRating || 0),
+        totalReviews: Number(reviewStats?.totalReviews || 0),
+        canteenReviewsCount: Number(reviewStats?.canteenReviewsCount || 0),
+        itemReviewsCount: Number(reviewStats?.itemReviewsCount || 0),
       },
       revenueTrends: [...revenueTrends].reverse(),
       revenueTrend: [...revenueTrends]
@@ -1206,6 +1796,129 @@ router.post("/crowd", async (req: Request, res: Response) => {
     success: true,
     message: "Crowd telemetry updated.",
     data: { canteenId, peopleCount, crowdLevel },
+  });
+});
+
+// ── 8. Manager Ratings & Reviews + Official Replies ────────────────────────
+router.get("/reviews", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const targetType = String(req.query.targetType || "").toUpperCase();
+  const statusFilter = String(req.query.status || "ALL").toUpperCase();
+
+  let whereSql = "WHERE r.canteen_id = ? AND r.status != 'REMOVED'";
+  const params: unknown[] = [canteenId];
+
+  if (targetType === "CANTEEN" || targetType === "MENU_ITEM") {
+    whereSql += " AND r.target_type = ?";
+    params.push(targetType);
+  }
+  if (statusFilter === "VISIBLE" || statusFilter === "HIDDEN") {
+    whereSql += " AND r.status = ?";
+    params.push(statusFilter);
+  }
+
+  const rows = await queryRows<RowDataPacket[]>(
+    `SELECT
+       r.id,
+       r.order_id,
+       o.order_number,
+       r.menu_item_id,
+       mi.name AS menu_item_name,
+       r.target_type,
+       r.rating,
+       r.comment,
+       r.status AS moderation_status,
+       r.manager_reply,
+       r.replied_at AS manager_replied_at,
+       r.created_at,
+       r.updated_at,
+       u.full_name AS customer_name
+     FROM reviews r
+     LEFT JOIN orders o ON o.id = r.order_id
+     LEFT JOIN menu_items mi ON mi.id = r.menu_item_id
+     LEFT JOIN users u ON u.id = r.customer_id
+     ${whereSql}
+     ORDER BY r.created_at DESC
+     LIMIT 250`,
+    params
+  );
+
+  const [summary] = await queryRows<RowDataPacket[]>(
+    `SELECT
+       COUNT(*) AS total_reviews,
+       COALESCE(ROUND(AVG(rating), 2), 0) AS average_rating,
+       SUM(CASE WHEN manager_reply IS NULL OR manager_reply = '' THEN 1 ELSE 0 END) AS pending_replies
+     FROM reviews
+     WHERE canteen_id = ? AND status = 'VISIBLE'`,
+    [canteenId]
+  );
+
+  res.json({
+    success: true,
+    data: rows,
+    summary: {
+      totalReviews: Number(summary?.total_reviews || 0),
+      averageRating: Number(summary?.average_rating || 0),
+      pendingReplies: Number(summary?.pending_replies || 0),
+    },
+  });
+});
+
+router.post("/reviews/:id/reply", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const reviewId = String(req.params.id || "");
+  const replyText = String(req.body?.reply || "").trim();
+  if (!replyText || replyText.length < 2 || replyText.length > 600) {
+    res.status(400).json({
+      success: false,
+      error: "Reply must be between 2 and 600 characters.",
+    });
+    return;
+  }
+
+  const [review] = await queryRows<RowDataPacket[]>(
+    "SELECT id, canteen_id, status FROM reviews WHERE id = ? LIMIT 1",
+    [reviewId]
+  );
+  if (!review) {
+    res.status(404).json({ success: false, error: "Review not found." });
+    return;
+  }
+  if (String(review.canteen_id) !== canteenId) {
+    res.status(403).json({
+      success: false,
+      error: "Forbidden: review belongs to another outlet.",
+    });
+    return;
+  }
+  if (review.status === "REMOVED") {
+    res.status(400).json({
+      success: false,
+      error: "Removed reviews cannot receive a manager reply.",
+    });
+    return;
+  }
+
+  await execQuery(
+    `UPDATE reviews
+     SET manager_reply = ?, replied_at = NOW(), replied_by = ?, updated_at = NOW()
+     WHERE id = ?`,
+    [replyText, req.user?.id || null, reviewId]
+  );
+
+  const [updated] = await queryRows<RowDataPacket[]>(
+    "SELECT id, manager_reply, replied_at AS manager_replied_at FROM reviews WHERE id = ? LIMIT 1",
+    [reviewId]
+  );
+
+  res.json({
+    success: true,
+    message: "Manager response posted.",
+    data: updated,
   });
 });
 

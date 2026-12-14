@@ -12,6 +12,7 @@ import {
 import { CustomerPortal } from "@/pages/customer/CustomerPortal";
 import { ManagerPortal } from "@/pages/manager/ManagerPortal";
 import { AdminPortal } from "@/pages/admin/AdminPortal";
+import { PickupDisplayPage } from "@/pages/public/PickupDisplayPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -102,6 +103,8 @@ export function App() {
           <Route path="/register/customer" element={<CustomerRegisterPage />} />
           <Route path="/login/manager" element={<ManagerLoginPage />} />
           <Route path="/login/admin" element={<AdminLoginPage />} />
+          <Route path="/pickup" element={<PickupDisplayPage />} />
+          <Route path="/pickup/:canteenId" element={<PickupDisplayPage />} />
 
           <Route path="/customer/*" element={<PublicOrCustomerRoute />} />
           <Route

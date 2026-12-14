@@ -71,29 +71,71 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
   afterAll(async () => {
     setTestNodemailerTransport(null);
 
-    // Clean up test records so campusbite_v2 remains a clean production database with 0 demo records
-    await execQuery(`DELETE FROM reviews`);
-    await execQuery(`DELETE FROM payments`);
-    await execQuery(`DELETE FROM order_items`);
-    await execQuery(`DELETE FROM orders`);
-    await execQuery(`DELETE FROM inventory_movements`);
-    await execQuery(`DELETE FROM inventory`);
-    await execQuery(`DELETE FROM menu_images`);
-    await execQuery(`DELETE FROM menu_items`);
-    await execQuery(`DELETE FROM menu_categories`);
-    await execQuery(`DELETE FROM canteen_managers`);
-    await execQuery(`DELETE FROM canteens`);
-    await execQuery(`DELETE FROM wallet_ledger`);
-    await execQuery(`DELETE FROM addresses`);
-    await execQuery(`DELETE FROM customer_budgets`);
-    await execQuery(`DELETE FROM customer_preferences`);
-    await execQuery(`DELETE FROM notifications`);
-    await execQuery(`DELETE FROM otp_verifications`);
-    await execQuery(`DELETE FROM sessions`);
-    await execQuery(`DELETE FROM users WHERE email != ? OR email IS NULL`, [
-      process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@campusbite-v2.com",
+    // Clean up ONLY records created by this test suite (never touch existing user/outlet data)
+    const testEmails = [
+      customer1Email,
+      managerEmail,
+      manager2Email,
+      `invalid.${testSuffix}@gmail.com`,
+      "blocked@gmail.com",
+    ];
+    const testCanteenIds = [establishmentId, establishment2Id].filter(Boolean);
+
+    if (orderId) {
+      await execQuery(`DELETE FROM reviews WHERE order_id = ?`, [orderId]);
+      await execQuery(`DELETE FROM payments WHERE order_id = ?`, [orderId]);
+      await execQuery(`DELETE FROM order_items WHERE order_id = ?`, [orderId]);
+      await execQuery(`DELETE FROM orders WHERE id = ?`, [orderId]);
+    }
+    if (testCanteenIds.length > 0) {
+      const ph = testCanteenIds.map(() => "?").join(",");
+      await execQuery(`DELETE FROM reviews WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM payments WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(
+        `DELETE oi FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.canteen_id IN (${ph})`,
+        testCanteenIds
+      );
+      await execQuery(`DELETE FROM orders WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM inventory_movements WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM inventory WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM menu_images WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM menu_items WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM menu_categories WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM canteen_managers WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM audit_logs WHERE canteen_id IN (${ph})`, testCanteenIds);
+      await execQuery(`DELETE FROM canteens WHERE id IN (${ph})`, testCanteenIds);
+    }
+
+    const emailPh = testEmails.map(() => "?").join(",");
+    await execQuery(`DELETE FROM otp_verifications WHERE target IN (${emailPh}) OR email IN (${emailPh})`, [
+      ...testEmails,
+      ...testEmails,
     ]);
-    await execQuery(`DELETE FROM audit_logs WHERE action != 'BOOTSTRAP_ADMIN'`);
+    await execQuery(
+      `DELETE wl FROM wallet_ledger wl JOIN users u ON u.id = wl.user_id WHERE u.email IN (${emailPh})`,
+      testEmails
+    );
+    await execQuery(
+      `DELETE a FROM addresses a JOIN users u ON u.id = a.user_id WHERE u.email IN (${emailPh})`,
+      testEmails
+    );
+    await execQuery(
+      `DELETE cb FROM customer_budgets cb JOIN users u ON u.id = cb.user_id WHERE u.email IN (${emailPh})`,
+      testEmails
+    );
+    await execQuery(
+      `DELETE cp FROM customer_preferences cp JOIN users u ON u.id = cp.user_id WHERE u.email IN (${emailPh})`,
+      testEmails
+    );
+    await execQuery(
+      `DELETE n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email IN (${emailPh})`,
+      testEmails
+    );
+    await execQuery(
+      `DELETE s FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email IN (${emailPh})`,
+      testEmails
+    );
+    await execQuery(`DELETE FROM users WHERE email IN (${emailPh})`, testEmails);
 
     httpServer.close();
   });
@@ -146,8 +188,8 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
         purpose: "SIGNUP",
         recipientEmail: "testuser@gmail.com",
       });
-      expect(tpl.subject).toBe("Your CampusBite Verification Code");
-      expect(tpl.html).toContain("CAMPUSBITE");
+      expect(tpl.subject).toBe("Your Campteen Verification Code");
+      expect(tpl.html).toContain("CAMPTEEN");
       expect(tpl.html).toContain("5 minutes");
 
       const statusRes = await request(app).get("/api/v2/auth/otp-status");

@@ -108,7 +108,7 @@ async function main() {
   const adminPassword =
     process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim() || "AdminV2@2026!";
   const adminName =
-    process.env.ADMIN_BOOTSTRAP_NAME?.trim() || "CampusBite Administrator";
+    process.env.ADMIN_BOOTSTRAP_NAME?.trim() || "Campteen Administrator";
 
   const [roleRows] = await v2Conn.query<RowDataPacket[]>(
     "SELECT id FROM roles WHERE name = 'ADMIN' LIMIT 1"

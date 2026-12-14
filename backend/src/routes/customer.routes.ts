@@ -5,6 +5,26 @@ import type { RowDataPacket } from "mysql2/promise";
 import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
+import {
+  createGatewayOrder,
+  findCapturedPaymentForGatewayOrder,
+  getPublicRazorpayStatus,
+  toPaise,
+  verifyAndCaptureGatewayPayment,
+  verifyCheckoutSignature,
+  verifyWebhookRawSignature,
+} from "../services/razorpay.service.js";
+import {
+  assignTokenForOrder,
+  formatTokenDisplay,
+} from "../services/token.service.js";
+import { deductInventoryForOrder } from "../services/inventory.service.js";
+import {
+  dispatchOrderPushNotification,
+  getOrCreateVapidKeys,
+  removePushSubscription,
+  upsertPushSubscription,
+} from "../services/push.service.js";
 
 const router = Router();
 
@@ -29,6 +49,27 @@ const verifyPaymentSchema = z.object({
   razorpayOrderId: z.string().min(1),
   razorpayPaymentId: z.string().min(1),
   razorpaySignature: z.string().min(1),
+});
+
+const retryPaymentOrderSchema = z.object({
+  orderId: z.string().min(1),
+  forceNew: z.boolean().optional().default(false),
+});
+
+const failPaymentSchema = z.object({
+  orderId: z.string().min(1),
+  razorpayOrderId: z.string().optional().nullable(),
+  razorpayPaymentId: z.string().optional().nullable(),
+  reason: z.string().max(300).optional().nullable(),
+  cancelledByUser: z.boolean().optional().default(false),
+});
+
+// ── 0. Public Razorpay Gateway Config (Exposes ONLY public Key ID, NEVER Secret) ──
+router.get("/public/payment-config", (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: getPublicRazorpayStatus(),
+  });
 });
 
 // ── 1. Public / Customer: Browse Active Establishments (Excludes Suspended & Archived) ──
@@ -62,7 +103,9 @@ router.get("/public/establishments", async (req: Request, res: Response) => {
        c.crowd_level,
        c.crowd_count,
        (SELECT COUNT(*) FROM menu_items mi WHERE mi.canteen_id = c.id AND mi.is_deleted = 0 AND mi.is_available = 1) AS available_items_count,
-       (SELECT COUNT(*) FROM menu_items mi WHERE mi.canteen_id = c.id AND mi.is_deleted = 0) AS total_items_count
+       (SELECT COUNT(*) FROM menu_items mi WHERE mi.canteen_id = c.id AND mi.is_deleted = 0) AS total_items_count,
+       COALESCE((SELECT ROUND(AVG(r.rating), 1) FROM reviews r WHERE r.canteen_id = c.id AND r.status = 'VISIBLE'), 0) AS avg_rating,
+       (SELECT COUNT(*) FROM reviews r WHERE r.canteen_id = c.id AND r.status = 'VISIBLE') AS total_reviews
      FROM canteens c
      ${whereSql}
      ORDER BY c.name ASC`,
@@ -193,6 +236,78 @@ router.get("/public/media/:imageId", async (req: Request, res: Response) => {
   res.send(img.image_data);
 });
 
+// ── 3b. Public / Canteen Live Token Pickup Display Board (Read-Only, Non-PII) ──
+router.get(
+  "/public/pickup/:canteenId",
+  async (req: Request, res: Response) => {
+    const canteenId = String(req.params.canteenId);
+    const canteenRows = await queryRows<RowDataPacket[]>(
+      `SELECT id, name, type, location, opening_time, closing_time, status, crowd_level
+       FROM canteens
+       WHERE id = ? AND status = 'ACTIVE' AND is_deleted = 0
+       LIMIT 1`,
+      [canteenId]
+    );
+    const canteen = canteenRows[0];
+    if (!canteen) {
+      res.status(404).json({
+        success: false,
+        error: "Outlet not found or currently inactive.",
+      });
+      return;
+    }
+
+    const activeOrders = await queryRows<RowDataPacket[]>(
+      `SELECT o.id,
+              o.order_number,
+              o.token_number,
+              o.status,
+              o.payment_method,
+              o.payment_status,
+              o.created_at,
+              o.ready_at,
+              o.updated_at,
+              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count
+       FROM orders o
+       WHERE o.canteen_id = ?
+         AND o.status IN ('ACCEPTED', 'PREPARING', 'READY')
+         AND (o.payment_method != 'RAZORPAY' OR o.payment_status = 'PAID')
+       ORDER BY
+         CASE o.status
+           WHEN 'READY' THEN 0
+           WHEN 'PREPARING' THEN 1
+           ELSE 2
+         END ASC,
+         COALESCE(o.ready_at, o.updated_at, o.created_at) ASC`,
+      [canteenId]
+    );
+
+    const mapped = activeOrders.map((o) => ({
+      id: o.id,
+      orderNumber: o.order_number,
+      tokenNumber: o.token_number ? Number(o.token_number) : null,
+      pickupToken: formatTokenDisplay(o.token_number, o.order_number),
+      status: o.status,
+      itemsCount: Number(o.items_count || 1),
+      createdAt: o.created_at,
+      readyAt: o.ready_at,
+      updatedAt: o.updated_at,
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        establishment: canteen,
+        readyOrders: mapped.filter((o) => o.status === "READY"),
+        preparingOrders: mapped.filter(
+          (o) => o.status === "PREPARING" || o.status === "ACCEPTED"
+        ),
+        serverTime: new Date().toISOString(),
+      },
+    });
+  }
+);
+
 // ── 4. Customer: Transactional Order Checkout (Server-Side Pricing & Snapshots) ──
 router.post(
   "/customer/orders",
@@ -216,18 +331,33 @@ router.post(
       // Idempotency duplicate submission prevention
       if (d.idempotencyKey) {
         const existing = await queryRows<RowDataPacket[]>(
-          "SELECT * FROM orders WHERE idempotency_key = ? LIMIT 1",
-          [d.idempotencyKey]
+          "SELECT * FROM orders WHERE idempotency_key = ? AND customer_id = ? LIMIT 1",
+          [d.idempotencyKey, customerId]
         );
         if (existing.length > 0) {
           const items = await queryRows<RowDataPacket[]>(
             "SELECT * FROM order_items WHERE order_id = ?",
             [existing[0].id]
           );
+          const payRows = await queryRows<RowDataPacket[]>(
+            "SELECT id, gateway_order_id, gateway_payment_id, transaction_ref, status, payment_channel, amount, currency FROM payments WHERE order_id = ? LIMIT 1",
+            [existing[0].id]
+          );
+          const pay = payRows[0];
           res.status(200).json({
             success: true,
             message: "Returned existing idempotent order.",
-            data: { ...existing[0], items },
+            data: {
+              ...existing[0],
+              items,
+              gatewayOrderId: pay?.gateway_order_id || null,
+              transactionRef: pay?.transaction_ref || null,
+              paymentRecordId: pay?.id || null,
+              amountPaise: toPaise(existing[0].total_amount),
+              currency: pay?.currency || "INR",
+              razorpayKeyId: getPublicRazorpayStatus().keyId,
+              discountAmount: 0,
+            },
           });
           return;
         }
@@ -400,6 +530,8 @@ router.post(
 
         let paymentStatus: "PENDING" | "PAID" = "PENDING";
         let gatewayOrderId: string | null = null;
+        let paymentChannel: string | null = d.paymentMethod;
+        let initialGatewayPayStatus: "PENDING" | "SUCCESS" = "PENDING";
 
         // If paying via WALLET, verify and deduct customer wallet balance atomically
         if (d.paymentMethod === "WALLET") {
@@ -433,8 +565,23 @@ router.post(
             ]
           );
           paymentStatus = "PAID";
+          initialGatewayPayStatus = "SUCCESS";
+          paymentChannel = "WALLET";
         } else if (d.paymentMethod === "RAZORPAY") {
-          gatewayOrderId = `order_rzp_${crypto.randomBytes(8).toString("hex")}`;
+          const gatewayOrder = await createGatewayOrder({
+            amountInr: totalAmount,
+            receipt: orderNumber,
+            notes: {
+              orderId,
+              orderNumber,
+              canteenId: canteen.id,
+              customerId,
+            },
+          });
+          gatewayOrderId = gatewayOrder.razorpayOrderId;
+          paymentChannel = "ONLINE";
+        } else {
+          paymentChannel = "CASH";
         }
 
         // Insert order with permanent canteen_id AND historical canteen_name_snapshot
@@ -478,13 +625,32 @@ router.post(
           );
         }
 
+        // Confirmed CASH / WALLET orders immediately receive a unique sequential token
+        let assignedTokenNumber: number | null = null;
+        let menuAvailabilityChanged = false;
+        if (d.paymentMethod === "CASH" || d.paymentMethod === "WALLET") {
+          const tokenRes = await assignTokenForOrder(conn, orderId, canteen.id);
+          assignedTokenNumber = tokenRes.tokenNumber;
+        }
+        if (d.paymentMethod === "WALLET") {
+          const invRes = await deductInventoryForOrder(conn, {
+            orderId,
+            orderNumber,
+            canteenId: canteen.id,
+            actorUserId: customerId,
+          });
+          menuAvailabilityChanged = Boolean(
+            invRes.sync && invRes.sync.disabledMenuItemIds.length > 0
+          );
+        }
+
         const paymentId = crypto.randomUUID();
         const txRef = `TXN-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
         await conn.execute(
           `INSERT INTO payments
            (id, order_id, user_id, canteen_id, canteen_name_snapshot, amount, currency,
-            method, status, gateway_order_id, transaction_ref, idempotency_key)
-           VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?)`,
+            method, status, gateway_order_id, payment_channel, paid_at, transaction_ref, idempotency_key)
+           VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?)`,
           [
             paymentId,
             orderId,
@@ -493,8 +659,10 @@ router.post(
             canteen.name,
             totalAmount,
             d.paymentMethod,
-            paymentStatus === "PAID" ? "CAPTURED" : "PENDING",
+            initialGatewayPayStatus,
             gatewayOrderId,
+            paymentChannel,
+            initialGatewayPayStatus === "SUCCESS" ? new Date() : null,
             txRef,
             d.idempotencyKey || null,
           ]
@@ -503,12 +671,15 @@ router.post(
         return {
           orderId,
           orderNumber,
+          tokenNumber: assignedTokenNumber,
+          menuAvailabilityChanged,
           subtotal,
           taxAmount,
           totalAmount,
           paymentStatus,
           gatewayOrderId,
           transactionRef: txRef,
+          paymentRecordId: paymentId,
           snapshots,
         };
       });
@@ -522,26 +693,57 @@ router.post(
         [orderId]
       );
 
+      const pickupTokenDisplay = formatTokenDisplay(
+        orderRecord.token_number,
+        orderRecord.order_number
+      );
+
       // Immediately notify manager & admin via Socket.IO after DB commit
       if (ioV2) {
         const eventPayload = {
           ...orderRecord,
+          pickupToken: pickupTokenDisplay,
           items: orderItems,
+          transaction_ref: createdResult.transactionRef,
+          gateway_order_id: createdResult.gatewayOrderId,
         };
         ioV2
           .to(`establishment:${canteen.id}`)
           .emit("order:created", eventPayload);
         ioV2.to("admin").emit("order:created", eventPayload);
+        if (createdResult.menuAvailabilityChanged) {
+          ioV2.to("public").emit("menu:updated", { canteenId: canteen.id });
+        }
+      }
+
+      if (d.paymentMethod === "CASH" || d.paymentMethod === "WALLET") {
+        void dispatchOrderPushNotification({
+          userId: customerId,
+          orderId,
+          orderNumber: createdResult.orderNumber,
+          pickupToken: pickupTokenDisplay,
+          canteenName: canteen.name,
+          status: "PLACED",
+        }).catch(() => {});
       }
 
       res.status(201).json({
         success: true,
-        message: `Order ${createdResult.orderNumber} placed successfully.`,
+        message:
+          d.paymentMethod === "RAZORPAY"
+            ? `Order ${createdResult.orderNumber} initialized. Complete Razorpay payment to confirm.`
+            : `Order ${createdResult.orderNumber} placed successfully.`,
         data: {
           ...orderRecord,
+          pickupToken: pickupTokenDisplay,
           items: orderItems,
           gatewayOrderId: createdResult.gatewayOrderId,
+          amountPaise: toPaise(createdResult.totalAmount),
+          currency: "INR",
+          razorpayKeyId: getPublicRazorpayStatus().keyId,
           transactionRef: createdResult.transactionRef,
+          paymentRecordId: createdResult.paymentRecordId,
+          discountAmount: 0,
         },
       });
     } catch (err) {
@@ -553,7 +755,199 @@ router.post(
   }
 );
 
-// ── 5. Razorpay HMAC-SHA256 Payment Signature Verification ──────────────────
+// ── 4b. Retry / Recreate Razorpay Order for Existing Pending/Failed Order (Prevents Duplicate Orders) ──
+router.post(
+  "/customer/payments/create-order",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    try {
+      const parsed = retryPaymentOrderSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          error: "Invalid order ID for payment.",
+        });
+        return;
+      }
+
+      const { orderId, forceNew } = parsed.data;
+      const customerId = req.user!.id;
+
+      const outcome = await withTransaction(async (conn) => {
+        const [orderRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM orders WHERE id = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
+          [orderId, customerId]
+        );
+        const order = orderRows[0];
+        if (!order) {
+          throw Object.assign(new Error("Order not found."), { statusCode: 404 });
+        }
+        if (order.payment_method !== "RAZORPAY") {
+          throw Object.assign(
+            new Error("This order is not configured for online Razorpay payment."),
+            { statusCode: 400 }
+          );
+        }
+        if (order.payment_status === "PAID") {
+          return {
+            alreadyPaid: true,
+            order,
+          };
+        }
+        if (order.status === "REJECTED" || order.status === "CANCELLED") {
+          throw Object.assign(
+            new Error(`Cannot pay for an order that is ${order.status}.`),
+            { statusCode: 400 }
+          );
+        }
+
+        const [payRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM payments WHERE order_id = ? LIMIT 1 FOR UPDATE",
+          [orderId]
+        );
+        const payment = payRows[0];
+
+        // If a Razorpay order already exists and wasn't explicitly forced new, check if customer already paid!
+        if (payment?.gateway_order_id && !forceNew && payment.status === "PENDING") {
+          try {
+            const reconciliation = await findCapturedPaymentForGatewayOrder({
+              razorpayOrderId: String(payment.gateway_order_id),
+              expectedAmountInr: Number(order.total_amount),
+              expectedCurrency: String(payment.currency || "INR"),
+            });
+            if (reconciliation.found && reconciliation.razorpayPaymentId) {
+              await conn.execute(
+                "UPDATE orders SET payment_status = 'PAID' WHERE id = ?",
+                [orderId]
+              );
+              await conn.execute(
+                `UPDATE payments
+                 SET status = 'SUCCESS', gateway_payment_id = ?, payment_channel = ?, failure_reason = NULL, paid_at = NOW()
+                 WHERE id = ?`,
+                [
+                  reconciliation.razorpayPaymentId,
+                  reconciliation.paymentChannel || "ONLINE",
+                  payment.id,
+                ]
+              );
+              return {
+                alreadyPaid: true,
+                reconciled: true,
+                order,
+                razorpayPaymentId: reconciliation.razorpayPaymentId,
+                transactionRef: payment.transaction_ref,
+              };
+            }
+          } catch {
+            // Proceed to issue fresh Razorpay order below
+          }
+        }
+
+        const gatewayOrder = await createGatewayOrder({
+          amountInr: Number(order.total_amount),
+          receipt: String(order.order_number),
+          notes: {
+            orderId: order.id,
+            orderNumber: order.order_number,
+            canteenId: order.canteen_id,
+            customerId,
+            retry: "true",
+          },
+        });
+
+        if (payment) {
+          await conn.execute(
+            `UPDATE payments
+             SET gateway_order_id = ?, status = 'PENDING', failure_reason = NULL, updated_at = NOW()
+             WHERE id = ?`,
+            [gatewayOrder.razorpayOrderId, payment.id]
+          );
+        } else {
+          await conn.execute(
+            `INSERT INTO payments
+             (id, order_id, user_id, canteen_id, canteen_name_snapshot, amount, currency,
+              method, status, gateway_order_id, payment_channel, transaction_ref)
+             VALUES (?, ?, ?, ?, ?, ?, 'INR', 'RAZORPAY', 'PENDING', ?, 'ONLINE', ?)`,
+            [
+              crypto.randomUUID(),
+              orderId,
+              customerId,
+              order.canteen_id,
+              order.canteen_name_snapshot,
+              Number(order.total_amount),
+              gatewayOrder.razorpayOrderId,
+              `TXN-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+            ]
+          );
+        }
+
+        await conn.execute(
+          "UPDATE orders SET payment_status = 'PENDING' WHERE id = ?",
+          [orderId]
+        );
+
+        return {
+          alreadyPaid: false,
+          order,
+          gatewayOrderId: gatewayOrder.razorpayOrderId,
+          amountPaise: gatewayOrder.amountPaise,
+          currency: gatewayOrder.currency,
+          transactionRef: payment?.transaction_ref || null,
+        };
+      });
+
+      if (outcome.alreadyPaid) {
+        if (ioV2 && outcome.reconciled) {
+          ioV2.to(`user:${customerId}`).emit("order:updated", {
+            orderId,
+            paymentStatus: "PAID",
+          });
+          ioV2
+            .to(`establishment:${outcome.order.canteen_id}`)
+            .emit("order:updated", { orderId, paymentStatus: "PAID" });
+          ioV2.to("admin").emit("payment:updated", { orderId, status: "SUCCESS" });
+        }
+        res.json({
+          success: true,
+          alreadyPaid: true,
+          message: "Payment for this order is already confirmed.",
+          data: {
+            orderId,
+            orderNumber: outcome.order.order_number,
+            razorpayPaymentId: outcome.razorpayPaymentId || null,
+            transactionRef: outcome.transactionRef || null,
+          },
+        });
+        return;
+      }
+
+      res.json({
+        success: true,
+        alreadyPaid: false,
+        data: {
+          orderId: outcome.order.id,
+          orderNumber: outcome.order.order_number,
+          canteenName: outcome.order.canteen_name_snapshot,
+          totalAmount: Number(outcome.order.total_amount),
+          gatewayOrderId: outcome.gatewayOrderId,
+          amountPaise: outcome.amountPaise,
+          currency: outcome.currency,
+          razorpayKeyId: getPublicRazorpayStatus().keyId,
+          transactionRef: outcome.transactionRef,
+        },
+      });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode || 400;
+      res.status(status).json({
+        success: false,
+        error: (err as Error).message || "Could not prepare Razorpay order.",
+      });
+    }
+  }
+);
+
+// ── 5. Razorpay HMAC-SHA256 Payment Signature & Gateway Amount Verification ─
 router.post(
   "/customer/payments/verify",
   authenticateV2,
@@ -570,114 +964,828 @@ router.post(
 
     const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature } =
       parsed.data;
+    const customerId = req.user!.id;
 
-    const secret =
-      process.env.RAZORPAY_KEY_SECRET || "rzp_secret_campusbite_v2_hmac_key";
-    const expectedSignature = crypto
-      .createHmac("sha256", secret)
-      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-      .digest("hex");
+    try {
+      const result = await withTransaction(async (conn) => {
+        const [orderRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM orders WHERE id = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
+          [orderId, customerId]
+        );
+        const order = orderRows[0];
+        if (!order) {
+          throw Object.assign(new Error("Order not found for this customer."), {
+            statusCode: 404,
+          });
+        }
+        if (order.payment_method !== "RAZORPAY") {
+          throw Object.assign(
+            new Error("Order payment method is not RAZORPAY."),
+            { statusCode: 400 }
+          );
+        }
 
-    if (expectedSignature !== razorpaySignature) {
-      await execQuery(
-        `INSERT INTO audit_logs
-         (id, actor_id, actor_role, entity_type, entity_id, action, metadata)
-         VALUES (?, ?, 'CUSTOMER', 'PAYMENT', ?, 'INVALID_PAYMENT_SIGNATURE', ?)`,
-        [
-          crypto.randomUUID(),
-          req.user!.id,
+        const [payRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM payments WHERE order_id = ? LIMIT 1 FOR UPDATE",
+          [orderId]
+        );
+        const payment = payRows[0];
+        if (!payment) {
+          throw Object.assign(new Error("Payment record not found for order."), {
+            statusCode: 404,
+          });
+        }
+
+        if (
+          payment.gateway_order_id &&
+          payment.gateway_order_id !== razorpayOrderId
+        ) {
+          throw Object.assign(
+            new Error("Razorpay order ID does not match this order."),
+            { statusCode: 400 }
+          );
+        }
+
+        // Idempotent duplicate callback handling
+        if (
+          order.payment_status === "PAID" &&
+          (payment.status === "SUCCESS" || payment.status === "CAPTURED")
+        ) {
+          if (payment.gateway_payment_id === razorpayPaymentId) {
+            return {
+              alreadyVerified: true,
+              order,
+              payment,
+            };
+          }
+          throw Object.assign(
+            new Error(
+              "Order has already been paid with a different transaction."
+            ),
+            { statusCode: 409 }
+          );
+        }
+
+        // 1. Verify HMAC-SHA256 Signature
+        const validSig = verifyCheckoutSignature({
+          razorpayOrderId,
+          razorpayPaymentId,
+          razorpaySignature,
+        });
+
+        if (!validSig) {
+          await conn.execute(
+            `INSERT INTO audit_logs
+             (id, actor_id, actor_role, canteen_id, entity_type, entity_id, action, metadata, ip_address)
+             VALUES (?, ?, 'CUSTOMER', ?, 'PAYMENT', ?, 'INVALID_PAYMENT_SIGNATURE', ?, ?)`,
+            [
+              crypto.randomUUID(),
+              customerId,
+              order.canteen_id,
+              orderId,
+              JSON.stringify({ razorpayOrderId, razorpayPaymentId }),
+              req.ip || null,
+            ]
+          );
+          throw Object.assign(
+            new Error("Payment signature verification failed."),
+            { statusCode: 400 }
+          );
+        }
+
+        // 2. Authoritative Razorpay Gateway Fetch (Verifies amount, currency, order_id, capture status)
+        const gatewayCheck = await verifyAndCaptureGatewayPayment({
+          razorpayOrderId,
+          razorpayPaymentId,
+          expectedAmountInr: Number(order.total_amount),
+          expectedCurrency: String(payment.currency || "INR"),
+        });
+
+        if (!gatewayCheck.verified) {
+          await conn.execute(
+            `INSERT INTO audit_logs
+             (id, actor_id, actor_role, canteen_id, entity_type, entity_id, action, metadata, ip_address)
+             VALUES (?, ?, 'CUSTOMER', ?, 'PAYMENT', ?, 'PAYMENT_VERIFICATION_FAILED', ?, ?)`,
+            [
+              crypto.randomUUID(),
+              customerId,
+              order.canteen_id,
+              orderId,
+              JSON.stringify({
+                razorpayOrderId,
+                razorpayPaymentId,
+                reason: gatewayCheck.reason,
+                gatewayStatus: gatewayCheck.status,
+              }),
+              req.ip || null,
+            ]
+          );
+          if (gatewayCheck.status === "failed") {
+            await conn.execute(
+              "UPDATE payments SET status = 'FAILED', gateway_payment_id = ?, failure_reason = ? WHERE id = ?",
+              [razorpayPaymentId, gatewayCheck.reason || "Payment failed", payment.id]
+            );
+            await conn.execute(
+              "UPDATE orders SET payment_status = 'FAILED' WHERE id = ?",
+              [orderId]
+            );
+          }
+          throw Object.assign(
+            new Error(gatewayCheck.reason || "Payment gateway verification failed."),
+            { statusCode: 400 }
+          );
+        }
+
+        const paidAt = new Date();
+        await conn.execute(
+          "UPDATE orders SET payment_status = 'PAID' WHERE id = ? AND customer_id = ?",
+          [orderId, customerId]
+        );
+        const tokenRes = await assignTokenForOrder(
+          conn,
           orderId,
-          JSON.stringify({ razorpayOrderId, razorpayPaymentId }),
-        ]
+          String(order.canteen_id)
+        );
+        order.token_number = tokenRes.tokenNumber;
+        await deductInventoryForOrder(conn, {
+          orderId,
+          orderNumber: String(order.order_number),
+          canteenId: String(order.canteen_id),
+          actorUserId: customerId,
+        });
+
+        await conn.execute(
+          `UPDATE payments
+           SET status = 'SUCCESS',
+               gateway_order_id = ?,
+               gateway_payment_id = ?,
+               gateway_signature = ?,
+               payment_channel = ?,
+               failure_reason = NULL,
+               paid_at = ?
+           WHERE id = ?`,
+          [
+            razorpayOrderId,
+            razorpayPaymentId,
+            razorpaySignature,
+            gatewayCheck.paymentChannel || "ONLINE",
+            paidAt,
+            payment.id,
+          ]
+        );
+
+        await conn.execute(
+          `INSERT INTO audit_logs
+           (id, actor_id, actor_role, canteen_id, entity_type, entity_id, action, metadata, ip_address)
+           VALUES (?, ?, 'CUSTOMER', ?, 'PAYMENT', ?, 'PAYMENT_VERIFIED', ?, ?)`,
+          [
+            crypto.randomUUID(),
+            customerId,
+            order.canteen_id,
+            orderId,
+            JSON.stringify({
+              orderNumber: order.order_number,
+              amount: Number(order.total_amount),
+              razorpayOrderId,
+              razorpayPaymentId,
+              paymentChannel: gatewayCheck.paymentChannel,
+            }),
+            req.ip || null,
+          ]
+        );
+
+        await conn.execute(
+          `INSERT INTO notifications (id, user_id, title, message, type, metadata)
+           VALUES (?, ?, ?, ?, 'PAYMENT_SUCCESS', ?)`,
+          [
+            crypto.randomUUID(),
+            customerId,
+            `Payment Confirmed for #${order.order_number}`,
+            `₹${Number(order.total_amount).toFixed(2)} paid via ${
+              gatewayCheck.paymentChannel || "Razorpay"
+            }. Show your Pickup Token at ${order.canteen_name_snapshot}.`,
+            JSON.stringify({ orderId, razorpayPaymentId }),
+          ]
+        );
+
+        return {
+          alreadyVerified: false,
+          order,
+          payment: {
+            ...payment,
+            status: "SUCCESS",
+            gateway_payment_id: razorpayPaymentId,
+            payment_channel: gatewayCheck.paymentChannel,
+            paid_at: paidAt.toISOString(),
+          },
+        };
+      });
+
+      const pickupToken = formatTokenDisplay(
+        result.order.token_number,
+        result.order.order_number
       );
+
+      if (ioV2 && !result.alreadyVerified) {
+        const payload = {
+          orderId,
+          orderNumber: result.order.order_number,
+          tokenNumber: result.order.token_number
+            ? Number(result.order.token_number)
+            : null,
+          pickupToken,
+          canteenId: result.order.canteen_id,
+          customerId,
+          paymentStatus: "PAID",
+          razorpayPaymentId,
+        };
+        ioV2.to(`user:${customerId}`).emit("order:updated", payload);
+        ioV2
+          .to(`establishment:${result.order.canteen_id}`)
+          .emit("order:updated", payload);
+        ioV2.to("admin").emit("payment:updated", payload);
+      }
+
+      if (!result.alreadyVerified) {
+        void dispatchOrderPushNotification({
+          userId: customerId,
+          orderId,
+          orderNumber: String(result.order.order_number),
+          pickupToken,
+          canteenName: String(result.order.canteen_name_snapshot || "Outlet"),
+          status: "PLACED",
+        }).catch(() => {});
+      }
+
+      res.json({
+        success: true,
+        alreadyVerified: result.alreadyVerified,
+        message: result.alreadyVerified
+          ? "Payment already verified."
+          : "Payment signature verified and confirmed.",
+        data: {
+          orderId,
+          orderNumber: result.order.order_number,
+          tokenNumber: result.order.token_number
+            ? Number(result.order.token_number)
+            : null,
+          pickupToken,
+          canteenName: result.order.canteen_name_snapshot,
+          amount: Number(result.order.total_amount),
+          currency: result.payment.currency || "INR",
+          transactionRef: result.payment.transaction_ref,
+          razorpayOrderId,
+          razorpayPaymentId,
+          paymentChannel: result.payment.payment_channel || "ONLINE",
+          paidAt: result.payment.paid_at,
+        },
+      });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode || 400;
+      res.status(status).json({
+        success: false,
+        error: (err as Error).message || "Payment verification failed.",
+      });
+    }
+  }
+);
+
+// ── 5b. Record Payment Failure or User Checkout Dismissal ───────────────────
+router.post(
+  "/customer/payments/fail",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const parsed = failPaymentSchema.safeParse(req.body);
+    if (!parsed.success) {
       res.status(400).json({
         success: false,
-        error: "Payment signature verification failed.",
+        error: "Invalid failure report payload.",
       });
       return;
     }
 
-    await withTransaction(async (conn) => {
+    const { orderId, razorpayPaymentId, reason, cancelledByUser } = parsed.data;
+    const customerId = req.user!.id;
+
+    const outcome = await withTransaction(async (conn) => {
+      const [orderRows] = await conn.query<RowDataPacket[]>(
+        "SELECT * FROM orders WHERE id = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
+        [orderId, customerId]
+      );
+      const order = orderRows[0];
+      if (!order) {
+        return { notFound: true };
+      }
+      // Never downgrade an already verified/paid order!
+      if (order.payment_status === "PAID") {
+        return { alreadyPaid: true, order };
+      }
+
+      const nextStatus = cancelledByUser ? "PENDING" : "FAILED";
+      const nextReason =
+        reason ||
+        (cancelledByUser
+          ? "Checkout cancelled before completion. Ready to retry."
+          : "Payment declined or failed at Razorpay.");
+
       await conn.execute(
-        "UPDATE orders SET payment_status = 'PAID' WHERE id = ? AND customer_id = ?",
-        [orderId, req.user!.id]
+        "UPDATE orders SET payment_status = ? WHERE id = ?",
+        [nextStatus, orderId]
       );
       await conn.execute(
         `UPDATE payments
-         SET status = 'CAPTURED', gateway_payment_id = ?, gateway_signature = ?
+         SET status = ?,
+             gateway_payment_id = COALESCE(?, gateway_payment_id),
+             failure_reason = ?
          WHERE order_id = ?`,
-        [razorpayPaymentId, razorpaySignature, orderId]
+        [nextStatus, razorpayPaymentId || null, nextReason, orderId]
       );
+
+      return { alreadyPaid: false, order, nextStatus, nextReason };
     });
+
+    if (outcome.notFound) {
+      res.status(404).json({ success: false, error: "Order not found." });
+      return;
+    }
+
+    if (ioV2 && outcome.order && !outcome.alreadyPaid) {
+      const payload = {
+        orderId,
+        canteenId: outcome.order.canteen_id,
+        customerId,
+        paymentStatus: outcome.nextStatus,
+      };
+      ioV2.to(`user:${customerId}`).emit("order:updated", payload);
+      ioV2
+        .to(`establishment:${outcome.order.canteen_id}`)
+        .emit("order:updated", payload);
+      ioV2.to("admin").emit("payment:updated", payload);
+    }
 
     res.json({
       success: true,
-      message: "Payment signature verified and captured.",
+      alreadyPaid: Boolean(outcome.alreadyPaid),
+      message: outcome.alreadyPaid
+        ? "Order payment is already confirmed."
+        : outcome.nextReason,
+      data: {
+        orderId,
+        paymentStatus: outcome.alreadyPaid ? "PAID" : outcome.nextStatus,
+      },
     });
   }
 );
 
-// ── 5b. Razorpay Production Webhook Verification (Idempotent Server-to-Server Capture) ──
+// ── 5c. Sync / Reconcile Payment Status from Razorpay API (Network Interruption Recovery) ──
+router.post(
+  "/customer/payments/sync/:orderId",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const orderId = String(req.params.orderId);
+    const customerId = req.user!.id;
+
+    try {
+      const syncResult = await withTransaction(async (conn) => {
+        const [orderRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM orders WHERE id = ? AND customer_id = ? LIMIT 1 FOR UPDATE",
+          [orderId, customerId]
+        );
+        const order = orderRows[0];
+        if (!order) {
+          throw Object.assign(new Error("Order not found."), { statusCode: 404 });
+        }
+
+        const [payRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM payments WHERE order_id = ? LIMIT 1 FOR UPDATE",
+          [orderId]
+        );
+        const payment = payRows[0];
+
+        if (order.payment_status === "PAID") {
+          return {
+            paid: true,
+            reconciled: false,
+            order,
+            payment,
+          };
+        }
+
+        if (!payment?.gateway_order_id) {
+          return {
+            paid: false,
+            reconciled: false,
+            order,
+            payment,
+            failedReason: payment?.failure_reason || null,
+          };
+        }
+
+        const check = await findCapturedPaymentForGatewayOrder({
+          razorpayOrderId: String(payment.gateway_order_id),
+          expectedAmountInr: Number(order.total_amount),
+          expectedCurrency: String(payment.currency || "INR"),
+        });
+
+        if (check.found && check.razorpayPaymentId) {
+          const paidAt = new Date();
+          await conn.execute(
+            "UPDATE orders SET payment_status = 'PAID' WHERE id = ?",
+            [orderId]
+          );
+          const syncTokenRes = await assignTokenForOrder(
+            conn,
+            orderId,
+            String(order.canteen_id)
+          );
+          order.token_number = syncTokenRes.tokenNumber;
+          await deductInventoryForOrder(conn, {
+            orderId,
+            orderNumber: String(order.order_number),
+            canteenId: String(order.canteen_id),
+            actorUserId: customerId,
+          });
+          await conn.execute(
+            `UPDATE payments
+             SET status = 'SUCCESS',
+                 gateway_payment_id = ?,
+                 payment_channel = ?,
+                 failure_reason = NULL,
+                 paid_at = ?
+             WHERE id = ?`,
+            [
+              check.razorpayPaymentId,
+              check.paymentChannel || "ONLINE",
+              paidAt,
+              payment.id,
+            ]
+          );
+          return {
+            paid: true,
+            reconciled: true,
+            order,
+            payment: {
+              ...payment,
+              status: "SUCCESS",
+              gateway_payment_id: check.razorpayPaymentId,
+              payment_channel: check.paymentChannel,
+              paid_at: paidAt.toISOString(),
+            },
+          };
+        }
+
+        return {
+          paid: false,
+          reconciled: false,
+          order,
+          payment,
+          failedReason: check.failedReason || payment.failure_reason || null,
+        };
+      });
+
+      if (ioV2 && syncResult.reconciled) {
+        const syncPickup = formatTokenDisplay(
+          syncResult.order.token_number,
+          syncResult.order.order_number
+        );
+        const payload = {
+          orderId,
+          orderNumber: syncResult.order.order_number,
+          tokenNumber: syncResult.order.token_number
+            ? Number(syncResult.order.token_number)
+            : null,
+          pickupToken: syncPickup,
+          canteenId: syncResult.order.canteen_id,
+          customerId,
+          paymentStatus: "PAID",
+        };
+        ioV2.to(`user:${customerId}`).emit("order:updated", payload);
+        ioV2
+          .to(`establishment:${syncResult.order.canteen_id}`)
+          .emit("order:updated", payload);
+        ioV2.to("admin").emit("payment:updated", payload);
+
+        void dispatchOrderPushNotification({
+          userId: customerId,
+          orderId,
+          orderNumber: String(syncResult.order.order_number),
+          pickupToken: syncPickup,
+          canteenName: String(syncResult.order.canteen_name_snapshot || "Outlet"),
+          status: "PLACED",
+        }).catch(() => {});
+      }
+
+      res.json({
+        success: true,
+        data: {
+          orderId,
+          orderNumber: syncResult.order.order_number,
+          paid: syncResult.paid,
+          paymentStatus: syncResult.paid ? "PAID" : syncResult.order.payment_status,
+          razorpayPaymentId: syncResult.payment?.gateway_payment_id || null,
+          transactionRef: syncResult.payment?.transaction_ref || null,
+          paymentChannel: syncResult.payment?.payment_channel || null,
+          paidAt: syncResult.payment?.paid_at || null,
+          failedReason: syncResult.failedReason || null,
+        },
+      });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode || 400;
+      res.status(status).json({
+        success: false,
+        error: (err as Error).message || "Could not sync payment status.",
+      });
+    }
+  }
+);
+
+// ── 5d. Razorpay Production Webhook Verification (Raw Body HMAC + Idempotent Event Store) ──
 router.post(
   "/webhooks/razorpay",
   async (req: Request, res: Response) => {
     const signature = String(req.headers["x-razorpay-signature"] || "");
-    const webhookSecret = (
-      process.env.RAZORPAY_WEBHOOK_SECRET ||
-      process.env.RAZORPAY_KEY_SECRET ||
-      ""
-    ).trim();
+    const rawBody =
+      (req as Request & { rawBody?: Buffer }).rawBody ??
+      Buffer.from(JSON.stringify(req.body || {}));
 
-    if (!webhookSecret || !signature) {
+    const validWebhookSig = verifyWebhookRawSignature({ rawBody, signature });
+    if (!validWebhookSig) {
       res.status(400).json({
         success: false,
-        error: "Webhook signature or secret missing.",
-      });
-      return;
-    }
-
-    const payloadString = JSON.stringify(req.body);
-    const expectedSig = crypto
-      .createHmac("sha256", webhookSecret)
-      .update(payloadString)
-      .digest("hex");
-
-    if (expectedSig !== signature) {
-      res.status(400).json({
-        success: false,
-        error: "Invalid Razorpay webhook signature.",
+        error: "Invalid or missing Razorpay webhook signature.",
       });
       return;
     }
 
     const event = String(req.body?.event || "");
     const paymentEntity = req.body?.payload?.payment?.entity;
+    const refundEntity = req.body?.payload?.refund?.entity;
+    const gatewayOrderId = String(
+      paymentEntity?.order_id ||
+        req.body?.payload?.order?.entity?.id ||
+        ""
+    );
+    const gatewayPaymentId = String(
+      paymentEntity?.id || refundEntity?.payment_id || ""
+    );
 
-    if (event === "payment.captured" && paymentEntity?.order_id) {
-      const gatewayOrderId = String(paymentEntity.order_id);
-      const gatewayPaymentId = String(paymentEntity.id || "");
+    const headerEventId = String(req.headers["x-razorpay-event-id"] || "").trim();
+    const fallbackEventKey = crypto
+      .createHash("sha256")
+      .update(`${event}:${gatewayOrderId}:${gatewayPaymentId}:${signature}`)
+      .digest("hex")
+      .slice(0, 48);
+    const eventId = headerEventId || fallbackEventKey;
 
-      await withTransaction(async (conn) => {
+    const webhookOutcome = await withTransaction(async (conn) => {
+      // Strict event deduplication
+      const [existingEvent] = await conn.query<RowDataPacket[]>(
+        "SELECT id FROM payment_webhook_events WHERE event_id = ? LIMIT 1 FOR UPDATE",
+        [eventId]
+      );
+      if (existingEvent.length > 0) {
+        return { duplicate: true };
+      }
+
+      await conn.execute(
+        `INSERT INTO payment_webhook_events
+         (id, event_id, event_type, gateway_order_id, gateway_payment_id, payload)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          crypto.randomUUID(),
+          eventId,
+          event,
+          gatewayOrderId || null,
+          gatewayPaymentId || null,
+          JSON.stringify(req.body),
+        ]
+      );
+
+      if (
+        (event === "payment.captured" || event === "order.paid") &&
+        gatewayOrderId
+      ) {
         const [payRows] = await conn.query<RowDataPacket[]>(
-          "SELECT id, order_id, status FROM payments WHERE gateway_order_id = ? LIMIT 1 FOR UPDATE",
+          "SELECT * FROM payments WHERE gateway_order_id = ? LIMIT 1 FOR UPDATE",
           [gatewayOrderId]
         );
-        if (payRows[0] && payRows[0].status !== "CAPTURED") {
+        const payRow = payRows[0];
+        if (payRow && payRow.status !== "SUCCESS" && payRow.status !== "CAPTURED") {
+          const expectedPaise = toPaise(payRow.amount);
+          const entityAmount =
+            paymentEntity?.amount !== undefined
+              ? Number(paymentEntity.amount)
+              : expectedPaise;
+          const entityCurrency = String(
+            paymentEntity?.currency || "INR"
+          ).toUpperCase();
+
+          if (entityAmount !== expectedPaise || entityCurrency !== "INR") {
+            await conn.execute(
+              `UPDATE payments SET status = 'FAILED', failure_reason = ? WHERE id = ?`,
+              [
+                `Webhook amount/currency mismatch: ${entityAmount} ${entityCurrency}`,
+                payRow.id,
+              ]
+            );
+            return {
+              duplicate: false,
+              orderId: payRow.order_id,
+              canteenId: payRow.canteen_id,
+              userId: payRow.user_id,
+              paymentStatus: "FAILED",
+            };
+          }
+
           await conn.execute(
-            "UPDATE payments SET status = 'CAPTURED', gateway_payment_id = ?, gateway_signature = ? WHERE id = ?",
-            [gatewayPaymentId, signature, payRows[0].id]
+            `UPDATE payments
+             SET status = 'SUCCESS',
+                 gateway_payment_id = COALESCE(NULLIF(?, ''), gateway_payment_id),
+                 gateway_signature = ?,
+                 payment_channel = COALESCE(?, payment_channel),
+                 failure_reason = NULL,
+                 paid_at = COALESCE(paid_at, NOW())
+             WHERE id = ?`,
+            [
+              gatewayPaymentId,
+              signature,
+              paymentEntity?.method
+                ? String(paymentEntity.method).toUpperCase()
+                : null,
+              payRow.id,
+            ]
           );
-          if (payRows[0].order_id) {
+          let whOrderNumber = "";
+          let whTokenNumber: number | null = null;
+          let whCanteenName = "Outlet";
+          if (payRow.order_id) {
             await conn.execute(
               "UPDATE orders SET payment_status = 'PAID' WHERE id = ?",
-              [payRows[0].order_id]
+              [payRow.order_id]
+            );
+            if (payRow.canteen_id) {
+              const tok = await assignTokenForOrder(
+                conn,
+                String(payRow.order_id),
+                String(payRow.canteen_id)
+              );
+              whTokenNumber = tok.tokenNumber;
+              const [whOrd] = await conn.query<RowDataPacket[]>(
+                "SELECT order_number, token_number, canteen_name_snapshot FROM orders WHERE id = ? LIMIT 1",
+                [payRow.order_id]
+              );
+              whOrderNumber = String(whOrd[0]?.order_number || "");
+              if (whOrd[0]?.token_number) {
+                whTokenNumber = Number(whOrd[0].token_number);
+              }
+              whCanteenName = String(whOrd[0]?.canteen_name_snapshot || "Outlet");
+              await deductInventoryForOrder(conn, {
+                orderId: String(payRow.order_id),
+                orderNumber: whOrderNumber,
+                canteenId: String(payRow.canteen_id),
+                actorUserId: payRow.user_id ? String(payRow.user_id) : null,
+              });
+            }
+          }
+          return {
+            duplicate: false,
+            orderId: payRow.order_id,
+            orderNumber: whOrderNumber,
+            tokenNumber: whTokenNumber,
+            canteenName: whCanteenName,
+            canteenId: payRow.canteen_id,
+            userId: payRow.user_id,
+            paymentStatus: "PAID",
+          };
+        }
+      } else if (event === "payment.failed" && gatewayOrderId) {
+        const [payRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM payments WHERE gateway_order_id = ? LIMIT 1 FOR UPDATE",
+          [gatewayOrderId]
+        );
+        const payRow = payRows[0];
+        if (payRow && payRow.status !== "SUCCESS" && payRow.status !== "CAPTURED") {
+          const reason = String(
+            paymentEntity?.error_description ||
+              paymentEntity?.error_reason ||
+              "Payment failed"
+          ).slice(0, 290);
+          await conn.execute(
+            `UPDATE payments
+             SET status = 'FAILED',
+                 gateway_payment_id = COALESCE(NULLIF(?, ''), gateway_payment_id),
+                 failure_reason = ?
+             WHERE id = ?`,
+            [gatewayPaymentId, reason, payRow.id]
+          );
+          if (payRow.order_id) {
+            await conn.execute(
+              "UPDATE orders SET payment_status = 'FAILED' WHERE id = ? AND payment_status != 'PAID'",
+              [payRow.order_id]
             );
           }
+          return {
+            duplicate: false,
+            orderId: payRow.order_id,
+            canteenId: payRow.canteen_id,
+            userId: payRow.user_id,
+            paymentStatus: "FAILED",
+          };
         }
-      });
+      } else if (
+        (event === "refund.processed" || event === "refund.created") &&
+        gatewayPaymentId
+      ) {
+        const [payRows] = await conn.query<RowDataPacket[]>(
+          "SELECT * FROM payments WHERE gateway_payment_id = ? LIMIT 1 FOR UPDATE",
+          [gatewayPaymentId]
+        );
+        const payRow = payRows[0];
+        if (payRow && payRow.status !== "REFUNDED") {
+          await conn.execute(
+            "UPDATE payments SET status = 'REFUNDED', refund_id = ? WHERE id = ?",
+            [String(refundEntity?.id || ""), payRow.id]
+          );
+          if (payRow.order_id) {
+            await conn.execute(
+              "UPDATE orders SET payment_status = 'REFUNDED' WHERE id = ?",
+              [payRow.order_id]
+            );
+          }
+          return {
+            duplicate: false,
+            orderId: payRow.order_id,
+            canteenId: payRow.canteen_id,
+            userId: payRow.user_id,
+            paymentStatus: "REFUNDED",
+          };
+        }
+      }
+
+      return { duplicate: false };
+    });
+
+    const whPickupToken =
+      webhookOutcome.paymentStatus === "PAID"
+        ? formatTokenDisplay(
+            (webhookOutcome as { tokenNumber?: number | null }).tokenNumber,
+            (webhookOutcome as { orderNumber?: string }).orderNumber
+          )
+        : undefined;
+
+    if (ioV2 && !webhookOutcome.duplicate && webhookOutcome.orderId) {
+      const payload = {
+        orderId: webhookOutcome.orderId,
+        orderNumber: (webhookOutcome as { orderNumber?: string }).orderNumber,
+        tokenNumber: (webhookOutcome as { tokenNumber?: number | null }).tokenNumber,
+        pickupToken: whPickupToken,
+        canteenId: webhookOutcome.canteenId,
+        customerId: webhookOutcome.userId,
+        paymentStatus: webhookOutcome.paymentStatus,
+      };
+      if (webhookOutcome.userId) {
+        ioV2.to(`user:${webhookOutcome.userId}`).emit("order:updated", payload);
+      }
+      if (webhookOutcome.canteenId) {
+        ioV2
+          .to(`establishment:${webhookOutcome.canteenId}`)
+          .emit("order:updated", payload);
+        if (webhookOutcome.paymentStatus === "PAID") {
+          ioV2
+            .to(`pickup:${webhookOutcome.canteenId}`)
+            .emit("pickup:updated", payload);
+        }
+      }
+      ioV2.to("admin").emit("payment:updated", payload);
     }
 
-    res.json({ success: true, received: true });
+    if (
+      !webhookOutcome.duplicate &&
+      webhookOutcome.orderId &&
+      webhookOutcome.userId &&
+      webhookOutcome.paymentStatus === "PAID"
+    ) {
+      void dispatchOrderPushNotification({
+        userId: String(webhookOutcome.userId),
+        orderId: String(webhookOutcome.orderId),
+        orderNumber: String(
+          (webhookOutcome as { orderNumber?: string }).orderNumber || ""
+        ),
+        pickupToken: whPickupToken || "",
+        canteenName: String(
+          (webhookOutcome as { canteenName?: string }).canteenName || "Outlet"
+        ),
+        status: "PLACED",
+      }).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      received: true,
+      duplicate: Boolean(webhookOutcome.duplicate),
+    });
   }
 );
 
@@ -688,9 +1796,19 @@ router.get(
   requireV2Role("CUSTOMER"),
   async (req: Request, res: Response) => {
     const orders = await queryRows<RowDataPacket[]>(
-      `SELECT o.*, c.name AS current_canteen_name
+      `SELECT o.*,
+              c.name AS current_canteen_name,
+              p.id AS payment_record_id,
+              p.status AS payment_gateway_status,
+              p.gateway_order_id,
+              p.gateway_payment_id,
+              p.transaction_ref,
+              p.payment_channel,
+              p.failure_reason,
+              p.paid_at
        FROM orders o
        LEFT JOIN canteens c ON c.id = o.canteen_id
+       LEFT JOIN payments p ON p.order_id = o.id
        WHERE o.customer_id = ?
        ORDER BY o.created_at DESC`,
       [req.user!.id]
@@ -702,6 +1820,7 @@ router.get(
         [ord.id]
       );
       ord.items = items;
+      ord.pickup_token = formatTokenDisplay(ord.token_number, ord.order_number);
     }
 
     res.json({ success: true, data: orders });
@@ -851,62 +1970,317 @@ router.delete(
   }
 );
 
-// ── 9. Customer Reviews ─────────────────────────────────────────────────────
+// ── 9. Public & Customer Ratings / Reviews System ───────────────────────────
+async function recalculateMenuItemRating(menuItemId: string): Promise<void> {
+  const [stats] = await queryRows<RowDataPacket[]>(
+    "SELECT COALESCE(AVG(rating), 0) AS avgRating, COUNT(*) AS totalReviews FROM reviews WHERE menu_item_id = ? AND status = 'VISIBLE'",
+    [menuItemId]
+  );
+  await execQuery(
+    "UPDATE menu_items SET avg_rating = ?, total_reviews = ? WHERE id = ?",
+    [
+      Number(stats?.avgRating || 0).toFixed(2),
+      Number(stats?.totalReviews || 0),
+      menuItemId,
+    ]
+  );
+}
+
+router.get("/public/menu/:menuItemId/reviews", async (req: Request, res: Response) => {
+  const menuItemId = String(req.params.menuItemId);
+  const reviews = await queryRows<RowDataPacket[]>(
+    `SELECT r.id, r.target_type, r.order_id, r.menu_item_id, r.canteen_id,
+            r.rating, r.comment, r.manager_reply, r.replied_at, r.created_at, r.updated_at,
+            u.full_name AS customer_name
+     FROM reviews r
+     JOIN users u ON u.id = r.customer_id
+     WHERE r.menu_item_id = ? AND r.status = 'VISIBLE'
+     ORDER BY r.created_at DESC
+     LIMIT 30`,
+    [menuItemId]
+  );
+  const [stats] = await queryRows<RowDataPacket[]>(
+    "SELECT COALESCE(AVG(rating), 0) AS avgRating, COUNT(*) AS totalReviews FROM reviews WHERE menu_item_id = ? AND status = 'VISIBLE'",
+    [menuItemId]
+  );
+  res.json({
+    success: true,
+    data: {
+      avgRating: Number(Number(stats?.avgRating || 0).toFixed(2)),
+      totalReviews: Number(stats?.totalReviews || 0),
+      reviews,
+    },
+  });
+});
+
+router.get("/public/establishments/:id/reviews", async (req: Request, res: Response) => {
+  const canteenId = String(req.params.id);
+  const reviews = await queryRows<RowDataPacket[]>(
+    `SELECT r.id, r.target_type, r.order_id, r.menu_item_id, r.canteen_id,
+            r.rating, r.comment, r.manager_reply, r.replied_at, r.created_at,
+            u.full_name AS customer_name,
+            mi.name AS dish_name
+     FROM reviews r
+     JOIN users u ON u.id = r.customer_id
+     LEFT JOIN menu_items mi ON mi.id = r.menu_item_id
+     WHERE r.canteen_id = ? AND r.status = 'VISIBLE'
+     ORDER BY r.created_at DESC
+     LIMIT 40`,
+    [canteenId]
+  );
+  const [stats] = await queryRows<RowDataPacket[]>(
+    "SELECT COALESCE(AVG(rating), 0) AS avgRating, COUNT(*) AS totalReviews FROM reviews WHERE canteen_id = ? AND status = 'VISIBLE'",
+    [canteenId]
+  );
+  res.json({
+    success: true,
+    data: {
+      avgRating: Number(Number(stats?.avgRating || 0).toFixed(2)),
+      totalReviews: Number(stats?.totalReviews || 0),
+      reviews,
+    },
+  });
+});
+
+router.get(
+  "/customer/reviews/mine",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const rows = await queryRows<RowDataPacket[]>(
+      `SELECT r.*, mi.name AS dish_name, c.name AS canteen_name
+       FROM reviews r
+       LEFT JOIN menu_items mi ON mi.id = r.menu_item_id
+       LEFT JOIN canteens c ON c.id = r.canteen_id
+       WHERE r.customer_id = ? AND r.status != 'REMOVED'
+       ORDER BY r.created_at DESC`,
+      [req.user!.id]
+    );
+    res.json({ success: true, data: rows });
+  }
+);
+
 router.post(
   "/customer/reviews",
   authenticateV2,
   requireV2Role("CUSTOMER"),
   async (req: Request, res: Response) => {
-    const { menuItemId, canteenId, rating, comment, orderId } = req.body as {
+    const {
+      menuItemId,
+      canteenId,
+      rating,
+      comment,
+      orderId,
+      targetType: rawTargetType,
+    } = req.body as {
       menuItemId?: string;
       canteenId?: string;
       rating?: number;
       comment?: string;
       orderId?: string;
+      targetType?: "MENU_ITEM" | "CANTEEN";
     };
 
-    const r = Number(rating);
-    if (!menuItemId || !canteenId || !r || r < 1 || r > 5) {
+    const targetType: "MENU_ITEM" | "CANTEEN" =
+      rawTargetType === "CANTEEN" ? "CANTEEN" : "MENU_ITEM";
+    const r = Math.round(Number(rating));
+    if (!canteenId || !r || r < 1 || r > 5 || (targetType === "MENU_ITEM" && !menuItemId)) {
       res.status(400).json({
         success: false,
-        error: "menuItemId, canteenId, and rating (1-5) are required.",
+        error: "canteenId, rating (1-5), and menuItemId (for dish reviews) are required.",
       });
       return;
     }
 
+    const customerId = req.user!.id;
+
+    // Verify customer actually completed an eligible order
+    let resolvedOrderId = orderId ? String(orderId) : "";
+    if (targetType === "MENU_ITEM") {
+      const eligible = await queryRows<RowDataPacket[]>(
+        `SELECT o.id
+         FROM orders o
+         JOIN order_items oi ON oi.order_id = o.id
+         WHERE o.customer_id = ?
+           AND o.canteen_id = ?
+           AND o.status = 'COMPLETED'
+           AND oi.menu_item_id = ?
+           ${resolvedOrderId ? "AND o.id = ?" : ""}
+         ORDER BY o.created_at DESC
+         LIMIT 1`,
+        resolvedOrderId
+          ? [customerId, canteenId, menuItemId, resolvedOrderId]
+          : [customerId, canteenId, menuItemId]
+      );
+      if (!eligible[0]) {
+        res.status(403).json({
+          success: false,
+          error:
+            "Only customers with a COMPLETED order containing this dish can submit a review.",
+        });
+        return;
+      }
+      resolvedOrderId = String(eligible[0].id);
+
+      const dup = await queryRows<RowDataPacket[]>(
+        `SELECT id FROM reviews
+         WHERE customer_id = ? AND order_id = ? AND menu_item_id = ? AND target_type = 'MENU_ITEM' AND status != 'REMOVED'
+         LIMIT 1`,
+        [customerId, resolvedOrderId, menuItemId]
+      );
+      if (dup[0]) {
+        res.status(409).json({
+          success: false,
+          error:
+            "You have already reviewed this dish for this order. You can edit or delete your existing review.",
+          existingReviewId: dup[0].id,
+        });
+        return;
+      }
+    } else {
+      const eligible = await queryRows<RowDataPacket[]>(
+        `SELECT o.id
+         FROM orders o
+         WHERE o.customer_id = ?
+           AND o.canteen_id = ?
+           AND o.status = 'COMPLETED'
+           ${resolvedOrderId ? "AND o.id = ?" : ""}
+         ORDER BY o.created_at DESC
+         LIMIT 1`,
+        resolvedOrderId ? [customerId, canteenId, resolvedOrderId] : [customerId, canteenId]
+      );
+      if (!eligible[0]) {
+        res.status(403).json({
+          success: false,
+          error:
+            "Only customers with a COMPLETED order at this canteen can rate the canteen experience.",
+        });
+        return;
+      }
+      resolvedOrderId = String(eligible[0].id);
+
+      const dup = await queryRows<RowDataPacket[]>(
+        `SELECT id FROM reviews
+         WHERE customer_id = ? AND order_id = ? AND target_type = 'CANTEEN' AND status != 'REMOVED'
+         LIMIT 1`,
+        [customerId, resolvedOrderId]
+      );
+      if (dup[0]) {
+        res.status(409).json({
+          success: false,
+          error:
+            "You have already rated this canteen for this order. You can edit or delete your existing review.",
+          existingReviewId: dup[0].id,
+        });
+        return;
+      }
+    }
+
     const revId = crypto.randomUUID();
     await execQuery(
-      `INSERT INTO reviews (id, order_id, customer_id, canteen_id, menu_item_id, rating, comment)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO reviews (id, target_type, order_id, customer_id, canteen_id, menu_item_id, rating, comment, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'VISIBLE')`,
       [
         revId,
-        orderId || null,
-        req.user!.id,
+        targetType,
+        resolvedOrderId,
+        customerId,
         canteenId,
-        menuItemId,
+        targetType === "MENU_ITEM" ? menuItemId : null,
         r,
-        comment || null,
+        comment?.trim() || null,
       ]
     );
 
-    const [stats] = await queryRows<RowDataPacket[]>(
-      "SELECT AVG(rating) AS avgRating, COUNT(*) AS totalReviews FROM reviews WHERE menu_item_id = ?",
-      [menuItemId]
-    );
+    if (targetType === "MENU_ITEM" && menuItemId) {
+      await recalculateMenuItemRating(menuItemId);
+    }
 
-    await execQuery(
-      "UPDATE menu_items SET avg_rating = ?, total_reviews = ? WHERE id = ?",
-      [
-        Number(stats?.avgRating || r).toFixed(2),
-        Number(stats?.totalReviews || 1),
-        menuItemId,
-      ]
+    const [created] = await queryRows<RowDataPacket[]>(
+      "SELECT * FROM reviews WHERE id = ?",
+      [revId]
     );
 
     res.status(201).json({
       success: true,
       message: "Review submitted.",
+      data: created,
     });
+  }
+);
+
+router.put(
+  "/customer/reviews/:id",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const revId = String(req.params.id);
+    const { rating, comment } = req.body as {
+      rating?: number;
+      comment?: string;
+    };
+    const r = Math.round(Number(rating));
+    if (!r || r < 1 || r > 5) {
+      res.status(400).json({
+        success: false,
+        error: "Rating must be between 1 and 5.",
+      });
+      return;
+    }
+
+    const rows = await queryRows<RowDataPacket[]>(
+      "SELECT * FROM reviews WHERE id = ? AND customer_id = ? AND status != 'REMOVED' LIMIT 1",
+      [revId, req.user!.id]
+    );
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ success: false, error: "Review not found." });
+      return;
+    }
+
+    await execQuery(
+      "UPDATE reviews SET rating = ?, comment = ? WHERE id = ? AND customer_id = ?",
+      [r, comment?.trim() || null, revId, req.user!.id]
+    );
+
+    if (existing.menu_item_id) {
+      await recalculateMenuItemRating(String(existing.menu_item_id));
+    }
+
+    const [updated] = await queryRows<RowDataPacket[]>(
+      "SELECT * FROM reviews WHERE id = ?",
+      [revId]
+    );
+    res.json({ success: true, message: "Review updated.", data: updated });
+  }
+);
+
+router.delete(
+  "/customer/reviews/:id",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const revId = String(req.params.id);
+    const rows = await queryRows<RowDataPacket[]>(
+      "SELECT * FROM reviews WHERE id = ? AND customer_id = ? LIMIT 1",
+      [revId, req.user!.id]
+    );
+    const existing = rows[0];
+    if (!existing) {
+      res.status(404).json({ success: false, error: "Review not found." });
+      return;
+    }
+
+    await execQuery("DELETE FROM reviews WHERE id = ? AND customer_id = ?", [
+      revId,
+      req.user!.id,
+    ]);
+
+    if (existing.menu_item_id) {
+      await recalculateMenuItemRating(String(existing.menu_item_id));
+    }
+
+    res.json({ success: true, message: "Review deleted." });
   }
 );
 
@@ -956,7 +2330,7 @@ router.post("/ai/chat", authenticateV2, async (req: Request, res: Response) => {
   let reply = "";
   if (activeItems.length === 0) {
     reply =
-      "No active menu items are registered in CampusBite yet. Once an administrator registers an establishment and its manager adds dishes, I will recommend live items and prices here.";
+      "No active menu items are registered in Campteen yet. Once an administrator registers an establishment and its manager adds dishes, I will recommend live items and prices here.";
   } else if (message.toLowerCase().includes("order")) {
     reply =
       myOrders.length === 0
@@ -970,7 +2344,7 @@ router.post("/ai/chat", authenticateV2, async (req: Request, res: Response) => {
             .join("\n");
   } else {
     reply =
-      "Here are live available dishes from active CampusBite establishments:\n" +
+      "Here are live available dishes from active Campteen establishments:\n" +
       activeItems
         .slice(0, 5)
         .map(
@@ -1445,6 +2819,135 @@ router.get(
     res.json({
       success: true,
       data: items,
+    });
+  }
+);
+
+// ── 13. Browser Web Push Notifications (Subscriptions, VAPID Key & Settings) ─
+router.get("/public/push/vapid-key", async (_req: Request, res: Response) => {
+  try {
+    const keys = await getOrCreateVapidKeys();
+    res.json({ success: true, data: { publicKey: keys.publicKey } });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      error: (err as Error)?.message || "Could not initialize push VAPID keys.",
+    });
+  }
+});
+
+router.get(
+  "/customer/push/status",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const userId = req.user!.id;
+    const [pref] = await queryRows<RowDataPacket[]>(
+      "SELECT push_notifications_enabled FROM customer_preferences WHERE user_id = ? LIMIT 1",
+      [userId]
+    );
+    const [subCountRow] = await queryRows<RowDataPacket[]>(
+      "SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE user_id = ? AND is_active = 1",
+      [userId]
+    );
+    res.json({
+      success: true,
+      data: {
+        enabled: pref ? Number(pref.push_notifications_enabled) === 1 : true,
+        activeSubscriptionsCount: Number(subCountRow?.cnt || 0),
+      },
+    });
+  }
+);
+
+router.post(
+  "/customer/push/subscribe",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const { endpoint, keys } = req.body as {
+      endpoint?: string;
+      keys?: { p256dh?: string; auth?: string };
+    };
+    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+      res.status(400).json({
+        success: false,
+        error: "Valid Web Push subscription endpoint and keys are required.",
+      });
+      return;
+    }
+
+    await upsertPushSubscription({
+      userId: req.user!.id,
+      endpoint,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+      userAgent: req.get("user-agent") || null,
+    });
+
+    await execQuery(
+      `INSERT INTO customer_preferences (user_id, push_notifications_enabled)
+       VALUES (?, 1)
+       ON DUPLICATE KEY UPDATE push_notifications_enabled = 1`,
+      [req.user!.id]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Push notifications enabled for order alerts.",
+    });
+  }
+);
+
+router.post(
+  "/customer/push/unsubscribe",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const { endpoint, disableAll } = req.body as {
+      endpoint?: string;
+      disableAll?: boolean;
+    };
+    if (endpoint) {
+      await removePushSubscription(req.user!.id, endpoint);
+    }
+    if (disableAll) {
+      await execQuery(
+        "DELETE FROM push_subscriptions WHERE user_id = ?",
+        [req.user!.id]
+      );
+      await execQuery(
+        `INSERT INTO customer_preferences (user_id, push_notifications_enabled)
+         VALUES (?, 0)
+         ON DUPLICATE KEY UPDATE push_notifications_enabled = 0`,
+        [req.user!.id]
+      );
+    }
+    res.json({
+      success: true,
+      message: "Push subscription removed.",
+    });
+  }
+);
+
+router.patch(
+  "/customer/push/preferences",
+  authenticateV2,
+  requireV2Role("CUSTOMER"),
+  async (req: Request, res: Response) => {
+    const enabled = Boolean((req.body as { enabled?: boolean })?.enabled);
+    await execQuery(
+      `INSERT INTO customer_preferences (user_id, push_notifications_enabled)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE push_notifications_enabled = VALUES(push_notifications_enabled)`,
+      [req.user!.id, enabled ? 1 : 0]
+    );
+    res.json({
+      success: true,
+      data: { enabled },
+      message: enabled
+        ? "Push order alerts enabled."
+        : "Push order alerts paused.",
     });
   }
 );
