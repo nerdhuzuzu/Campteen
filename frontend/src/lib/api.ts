@@ -51,18 +51,33 @@ export function getSocketV2(): Socket {
       withCredentials: true,
       auth: { token },
       reconnection: true,
-      reconnectionAttempts: 10,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1500,
+      reconnectionDelayMax: 10000,
       transports: ["websocket", "polling"],
     });
   }
   return socketV2;
 }
 
+/**
+ * Updates Socket.IO handshake auth after login/logout so role-scoped server rooms rebind cleanly.
+ */
+export function syncSocketAuthToken(token: string | null): void {
+  if (!socketV2) return;
+  socketV2.auth = { token };
+  if (socketV2.connected) {
+    socketV2.disconnect().connect();
+  }
+}
+
 export function formatINR(amount: number | string): string {
+  const num = Number(amount || 0);
+  const isWhole = Math.abs(num - Math.round(num)) < 0.005;
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
+    minimumFractionDigits: isWhole ? 0 : 2,
     maximumFractionDigits: 2,
-  }).format(Number(amount || 0));
+  }).format(num);
 }

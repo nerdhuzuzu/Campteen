@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureV2Schema, pool, queryRows } from "./config/db.js";
+import { getAllowedOrigins, isOriginAllowed } from "./config/cors.js";
 import { initSocketV2 } from "./sockets/index.js";
 import authRoutes from "./routes/auth.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
@@ -29,15 +30,12 @@ app.use(
   })
 );
 
-const origins = (process.env.V2_CORS_ORIGINS || "http://localhost:5174")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+const origins = getAllowedOrigins();
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || origins.includes("*") || origins.includes(origin)) {
+      if (isOriginAllowed(origin, origins)) {
         callback(null, true);
       } else {
         callback(new Error(`Origin ${origin} not permitted by Campteen CORS`));
@@ -49,14 +47,7 @@ app.use(
   })
 );
 
-app.use(
-  express.json({
-    limit: "10mb",
-    verify: (req, _res, buf) => {
-      (req as Request & { rawBody?: Buffer }).rawBody = buf;
-    },
-  })
-);
+app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(cookieParser());
 app.use(compression());
@@ -79,6 +70,19 @@ app.use("/api/v2", apiLimiter);
 // Initialize Socket.IO
 const io = initSocketV2(httpServer);
 
+// Root & Health endpoints
+app.get("/", (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      service: "campteen-api",
+      name: "Campteen Campus Dining API",
+      version: "2.0.0",
+      healthEndpoint: "/api/v2/health",
+    },
+  });
+});
+
 // Health check
 app.get("/api/v2/health", async (_req: Request, res: Response) => {
   try {
@@ -87,7 +91,7 @@ app.get("/api/v2/health", async (_req: Request, res: Response) => {
     res.json({
       success: true,
       data: {
-        service: "campusbite-api",
+        service: "campteen-api",
         version: "2.0.0",
         database: dbName,
         status: "connected",

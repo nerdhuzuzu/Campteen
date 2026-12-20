@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import { verifyAccessToken } from "../middleware/auth.js";
 import { queryRows } from "../config/db.js";
+import { getAllowedOrigins, isOriginAllowed } from "../config/cors.js";
 import type { RowDataPacket } from "mysql2/promise";
 
 export let ioV2: Server | null = null;
@@ -13,13 +14,17 @@ function extractCookieToken(cookieHeader?: string): string | null {
 }
 
 export function initSocketV2(httpServer: HttpServer): Server {
-  const origins = (process.env.V2_CORS_ORIGINS || "http://localhost:5174")
-    .split(",")
-    .map((o) => o.trim());
+  const origins = getAllowedOrigins();
 
   ioV2 = new Server(httpServer, {
     cors: {
-      origin: origins,
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin, origins)) {
+          callback(null, true);
+        } else {
+          callback(new Error("Socket.IO origin not permitted by Campteen CORS"));
+        }
+      },
       credentials: true,
     },
   });
@@ -75,12 +80,14 @@ export function initSocketV2(httpServer: HttpServer): Server {
     }
 
     socket.on("join:establishment", (canteenId: string) => {
-      if (!user) return;
+      if (!user || typeof canteenId !== "string") return;
+      const targetId = canteenId.trim();
+      if (!targetId) return;
       if (
         user.role === "ADMIN" ||
-        (user.role === "MANAGER" && user.canteenId === canteenId)
+        (user.role === "MANAGER" && user.canteenId === targetId)
       ) {
-        socket.join(`establishment:${canteenId}`);
+        socket.join(`establishment:${targetId}`);
       }
     });
 

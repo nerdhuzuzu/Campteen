@@ -4,8 +4,8 @@
   "description": "Centralized Campus Food Ordering and Canteen Management Platform",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#121113",
-  "theme_color": "#d87943",
+  "background_color": "#F8F7F1",
+  "theme_color": "#173E32",
   "icons": [
     {
       "src": "/favicon.svg",

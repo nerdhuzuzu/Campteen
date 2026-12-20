@@ -579,7 +579,7 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
 
       expect(orderRes.status).toBe(201);
       orderId = orderRes.body.data.id;
-      expect(Number(orderRes.body.data.total_amount)).toBe(378);
+      expect(Number(orderRes.body.data.total_amount)).toBe(360);
 
       for (const nextStatus of [
         "ACCEPTED",
@@ -626,7 +626,7 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
         .get("/api/v2/customer/spending-analytics")
         .set("Authorization", `Bearer ${customerEmailToken}`);
       expect(spendRes.status).toBe(200);
-      expect(spendRes.body.data.summary.currentMonthSpent).toBeGreaterThanOrEqual(378);
+      expect(spendRes.body.data.summary.currentMonthSpent).toBeGreaterThanOrEqual(360);
       expect(spendRes.body.data.budget.alertLevel).toBe("LIMIT_REACHED");
       expect(spendRes.body.data.preferences.dietaryType).toBe("VEG");
 
@@ -664,7 +664,7 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
         .get("/api/v2/manager/analytics")
         .set("Authorization", `Bearer ${managerToken}`);
       expect(mgrAnalytics.status).toBe(200);
-      expect(mgrAnalytics.body.data.summary.totalRevenue).toBeGreaterThanOrEqual(378);
+      expect(mgrAnalytics.body.data.summary.totalRevenue).toBeGreaterThanOrEqual(360);
       expect(Array.isArray(mgrAnalytics.body.data.revenueTrend)).toBe(true);
       expect(Array.isArray(mgrAnalytics.body.data.categoryRevenue)).toBe(true);
 
@@ -684,7 +684,7 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
         .get("/api/v2/admin/overview")
         .set("Authorization", `Bearer ${adminToken}`);
       expect(adminOverview.status).toBe(200);
-      expect(adminOverview.body.data.summary.totalRevenue).toBeGreaterThanOrEqual(378);
+      expect(adminOverview.body.data.summary.totalRevenue).toBeGreaterThanOrEqual(360);
       expect(Array.isArray(adminOverview.body.data.establishmentBreakdown)).toBe(true);
       expect(Array.isArray(adminOverview.body.data.financialTrend)).toBe(true);
     }, 15000);

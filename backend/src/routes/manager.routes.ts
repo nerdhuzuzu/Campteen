@@ -9,7 +9,6 @@ import type { RowDataPacket } from "mysql2/promise";
 import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
-import { issueGatewayRefund } from "../services/razorpay.service.js";
 import {
   assignTokenForOrder,
   formatTokenDisplay,
@@ -131,7 +130,7 @@ router.post("/upload", (req: Request, res: Response) => {
     if (cloudName && cloudKey && cloudSecret && fileBuffer) {
       try {
         const timestamp = Math.floor(Date.now() / 1000);
-        const folder = "campusbite_menu";
+        const folder = "campteen_menu";
         const sigStr = `folder=${folder}&timestamp=${timestamp}${cloudSecret}`;
         const signature = crypto
           .createHash("sha1")
@@ -564,7 +563,52 @@ router.delete("/menu/:id", async (req: Request, res: Response) => {
   });
 });
 
-// ── 4. Order Management (Incoming Orders, Accept, Reject with Reason, Prep, Ready, Complete) ──
+// ── 4. Order Management (Incoming Orders, Live Queue Archive, History & Status Updates) ──
+async function hydrateManagerOrders(orders: RowDataPacket[]): Promise<void> {
+  if (orders.length === 0) return;
+
+  const nowMs = Date.now();
+  const itemsByOrderId = new Map<string, RowDataPacket[]>();
+  const orderIds = orders.map((o) => String(o.id));
+  const placeholders = orderIds.map(() => "?").join(",");
+
+  const allItems = await queryRows<RowDataPacket[]>(
+    `SELECT oi.*, COALESCE(mi.preparation_time, 12) AS preparation_time
+     FROM order_items oi
+     LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+     WHERE oi.order_id IN (${placeholders})`,
+    orderIds
+  );
+
+  for (const item of allItems) {
+    const key = String(item.order_id);
+    const bucket = itemsByOrderId.get(key) || [];
+    bucket.push(item);
+    itemsByOrderId.set(key, bucket);
+  }
+
+  for (const order of orders) {
+    const items = itemsByOrderId.get(String(order.id)) || [];
+    order.items = items;
+    order.pickup_token = formatTokenDisplay(order.token_number, order.order_number);
+    order.queue_archived = Number(order.queue_archived || 0) === 1 ? 1 : 0;
+    const maxPrepMinutes = items.reduce(
+      (max, it) => Math.max(max, Number(it.preparation_time || 12)),
+      10
+    );
+    const elapsedMinutes = Math.max(
+      0,
+      Math.floor((nowMs - new Date(order.created_at).getTime()) / 60000)
+    );
+    const isActive = ["PLACED", "ACCEPTED", "PREPARING", "READY"].includes(
+      String(order.status)
+    );
+    order.expected_prep_minutes = maxPrepMinutes;
+    order.elapsed_minutes = elapsedMinutes;
+    order.is_delayed = isActive && elapsedMinutes > maxPrepMinutes;
+  }
+}
+
 router.get("/orders", async (req: Request, res: Response) => {
   const canteenId = getAssignedCanteenId(req, res);
   if (!canteenId) return;
@@ -572,13 +616,18 @@ router.get("/orders", async (req: Request, res: Response) => {
   const paymentStatusFilter = String(req.query.paymentStatus || "ALL").toUpperCase();
   const paymentMethodFilter = String(req.query.paymentMethod || "ALL").toUpperCase();
   const viewMode = String(req.query.view || "").toLowerCase();
+  const includeArchived = String(req.query.includeArchived || "false").toLowerCase() === "true";
 
   let extraWhere = "";
   const params: unknown[] = [canteenId];
 
+  if (!includeArchived) {
+    extraWhere += " AND COALESCE(o.queue_archived, 0) = 0";
+  }
+
   if (viewMode === "kds") {
     extraWhere +=
-      " AND o.status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'READY') AND (o.payment_method != 'RAZORPAY' OR o.payment_status = 'PAID')";
+      " AND o.status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'READY') AND (o.payment_method IN ('CASH', 'WALLET') OR o.payment_status = 'PAID')";
   }
 
   if (
@@ -593,7 +642,7 @@ router.get("/orders", async (req: Request, res: Response) => {
   if (
     paymentMethodFilter &&
     paymentMethodFilter !== "ALL" &&
-    ["CASH", "RAZORPAY", "WALLET"].includes(paymentMethodFilter)
+    ["CASH", "WALLET"].includes(paymentMethodFilter)
   ) {
     extraWhere += " AND o.payment_method = ?";
     params.push(paymentMethodFilter);
@@ -621,32 +670,7 @@ router.get("/orders", async (req: Request, res: Response) => {
     params
   );
 
-  const nowMs = Date.now();
-  for (const order of orders) {
-    const items = await queryRows<RowDataPacket[]>(
-      `SELECT oi.*, COALESCE(mi.preparation_time, 12) AS preparation_time
-       FROM order_items oi
-       LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
-       WHERE oi.order_id = ?`,
-      [order.id]
-    );
-    order.items = items;
-    order.pickup_token = formatTokenDisplay(order.token_number, order.order_number);
-    const maxPrepMinutes = items.reduce(
-      (max, it) => Math.max(max, Number(it.preparation_time || 12)),
-      10
-    );
-    const elapsedMinutes = Math.max(
-      0,
-      Math.floor((nowMs - new Date(order.created_at).getTime()) / 60000)
-    );
-    const isActive = ["PLACED", "ACCEPTED", "PREPARING", "READY"].includes(
-      String(order.status)
-    );
-    order.expected_prep_minutes = maxPrepMinutes;
-    order.elapsed_minutes = elapsedMinutes;
-    order.is_delayed = isActive && elapsedMinutes > maxPrepMinutes;
-  }
+  await hydrateManagerOrders(orders);
 
   if (viewMode === "kds") {
     const stageRank: Record<string, number> = {
@@ -669,6 +693,191 @@ router.get("/orders", async (req: Request, res: Response) => {
   }
 
   res.json({ success: true, data: orders });
+});
+
+router.get("/orders/history", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const statusFilter = String(req.query.status || "ALL").toUpperCase();
+  const paymentStatusFilter = String(req.query.paymentStatus || "ALL").toUpperCase();
+  const paymentMethodFilter = String(req.query.paymentMethod || "ALL").toUpperCase();
+  const rawSearch = String(req.query.search || "").trim();
+  const startDate = String(req.query.startDate || "").trim();
+  const endDate = String(req.query.endDate || "").trim();
+  const page = Math.max(1, Number(req.query.page || 1) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50) || 50));
+  const offset = (page - 1) * limit;
+
+  let whereClause =
+    "o.canteen_id = ? AND (o.status IN ('COMPLETED', 'CANCELLED', 'REJECTED') OR COALESCE(o.queue_archived, 0) = 1)";
+  const params: unknown[] = [canteenId];
+
+  if (["COMPLETED", "CANCELLED", "REJECTED"].includes(statusFilter)) {
+    whereClause += " AND o.status = ?";
+    params.push(statusFilter);
+  } else if (statusFilter === "ARCHIVED") {
+    whereClause += " AND COALESCE(o.queue_archived, 0) = 1";
+  }
+
+  if (
+    paymentStatusFilter &&
+    paymentStatusFilter !== "ALL" &&
+    ["PENDING", "PAID", "FAILED", "REFUNDED"].includes(paymentStatusFilter)
+  ) {
+    whereClause += " AND o.payment_status = ?";
+    params.push(paymentStatusFilter);
+  }
+
+  if (
+    paymentMethodFilter &&
+    paymentMethodFilter !== "ALL" &&
+    ["CASH", "WALLET"].includes(paymentMethodFilter)
+  ) {
+    whereClause += " AND o.payment_method = ?";
+    params.push(paymentMethodFilter);
+  }
+
+  if (rawSearch) {
+    const cleanTokenSearch = rawSearch.replace(/^#/, "");
+    const likePattern = `%${rawSearch}%`;
+    const tokenPattern = `%${cleanTokenSearch}%`;
+    whereClause +=
+      " AND (o.order_number LIKE ? OR CAST(COALESCE(o.token_number, '') AS CHAR) LIKE ? OR u.full_name LIKE ?)";
+    params.push(likePattern, tokenPattern, likePattern);
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    whereClause += " AND DATE(o.created_at) >= ?";
+    params.push(startDate);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    whereClause += " AND DATE(o.created_at) <= ?";
+    params.push(endDate);
+  }
+
+  const countRows = await queryRows<RowDataPacket[]>(
+    `SELECT COUNT(*) AS total
+     FROM orders o
+     JOIN users u ON u.id = o.customer_id
+     WHERE ${whereClause}`,
+    params
+  );
+  const total = Number(countRows[0]?.total || 0);
+
+  const orders = await queryRows<RowDataPacket[]>(
+    `SELECT o.*,
+            u.full_name AS customer_name,
+            u.email AS customer_email,
+            u.phone AS customer_phone,
+            p.id AS payment_record_id,
+            p.status AS payment_gateway_status,
+            p.gateway_order_id,
+            p.gateway_payment_id,
+            p.transaction_ref,
+            p.payment_channel,
+            p.failure_reason,
+            p.paid_at,
+            p.refund_id
+     FROM orders o
+     JOIN users u ON u.id = o.customer_id
+     LEFT JOIN payments p ON p.order_id = o.id
+     WHERE ${whereClause}
+     ORDER BY o.created_at DESC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  );
+
+  await hydrateManagerOrders(orders);
+
+  res.json({
+    success: true,
+    data: orders,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+});
+
+router.patch("/orders/:id/archive", async (req: Request, res: Response) => {
+  const canteenId = getAssignedCanteenId(req, res);
+  if (!canteenId) return;
+
+  const orderId = String(req.params.id);
+  const orderRows = await queryRows<RowDataPacket[]>(
+    "SELECT * FROM orders WHERE id = ? LIMIT 1",
+    [orderId]
+  );
+  const order = orderRows[0];
+  if (!order) {
+    res.status(404).json({ success: false, error: "Order not found." });
+    return;
+  }
+
+  if (order.canteen_id !== canteenId) {
+    res.status(403).json({
+      success: false,
+      error: "Unauthorized: Order belongs to another establishment.",
+    });
+    return;
+  }
+
+  if (String(order.status) !== "COMPLETED") {
+    res.status(400).json({
+      success: false,
+      error:
+        "Only completed orders can be manually removed from the Live Order Queue.",
+    });
+    return;
+  }
+
+  await execQuery(
+    `UPDATE orders
+     SET queue_archived = 1,
+         queue_archived_at = COALESCE(queue_archived_at, NOW())
+     WHERE id = ? AND canteen_id = ?`,
+    [orderId, canteenId]
+  );
+
+  const [updated] = await queryRows<RowDataPacket[]>(
+    "SELECT * FROM orders WHERE id = ? LIMIT 1",
+    [orderId]
+  );
+
+  const pickupToken = formatTokenDisplay(
+    updated.token_number,
+    updated.order_number
+  );
+
+  if (ioV2) {
+    const payload = {
+      orderId,
+      orderNumber: updated.order_number,
+      tokenNumber: updated.token_number ? Number(updated.token_number) : null,
+      pickupToken,
+      canteenId,
+      customerId: updated.customer_id,
+      status: updated.status,
+      queueArchived: true,
+      queueArchivedAt: updated.queue_archived_at,
+      updatedAt: updated.updated_at,
+    };
+    ioV2.to(`establishment:${canteenId}`).emit("order:updated", payload);
+    ioV2.to("admin").emit("order:updated", payload);
+  }
+
+  res.json({
+    success: true,
+    message: `Order ${updated.order_number} removed from Live Order Queue. Full details remain saved in Order History.`,
+    data: {
+      ...updated,
+      pickup_token: pickupToken,
+      queue_archived: 1,
+    },
+  });
 });
 
 router.patch("/orders/:id/status", async (req: Request, res: Response) => {
@@ -725,29 +934,28 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
 
   const isCancelOrReject = status === "REJECTED" || status === "CANCELLED";
 
-  // Managers MUST NOT manually mark an unpaid online (Razorpay) order as accepted/completed/paid
+  // Managers must not manually mark unpaid non-cash orders as accepted/completed/paid
   if (
-    order.payment_method === "RAZORPAY" &&
+    order.payment_method !== "CASH" &&
     order.payment_status !== "PAID" &&
     !isCancelOrReject
   ) {
     res.status(400).json({
       success: false,
       error:
-        "Online Razorpay payment has not been verified yet. Managers cannot manually accept or complete unpaid online orders.",
+        "Order payment has not been confirmed yet. Managers cannot manually accept or complete unpaid orders.",
     });
     return;
   }
 
   const txSync = await withTransaction(async (conn): Promise<InventorySyncResult | null> => {
     let syncRes: InventorySyncResult | null = null;
-    const [lockedPayRows] = await conn.query<RowDataPacket[]>(
-      "SELECT * FROM payments WHERE order_id = ? LIMIT 1 FOR UPDATE",
+    await conn.query<RowDataPacket[]>(
+      "SELECT id FROM payments WHERE order_id = ? LIMIT 1 FOR UPDATE",
       [orderId]
     );
-    const lockedPay = lockedPayRows[0];
 
-    // Only CASH orders become PAID upon counter completion; RAZORPAY payments can only become PAID via verified payment signature/webhook
+    // CASH orders become PAID upon counter completion; cancelled/rejected PAID orders transition to REFUNDED
     const nextPayStatus =
       status === "COMPLETED" && order.payment_method === "CASH"
         ? "PAID"
@@ -806,28 +1014,11 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
       );
     }
 
-    // If REJECTED or CANCELLED and paid via WALLET or RAZORPAY, process refund record
+    // If REJECTED or CANCELLED and paid (e.g., via WALLET), record refund & credit customer wallet
     if (isCancelOrReject && order.payment_status === "PAID") {
-      let refundId: string | null = null;
-      if (
-        order.payment_method === "RAZORPAY" &&
-        lockedPay?.gateway_payment_id
-      ) {
-        try {
-          const refRes = await issueGatewayRefund({
-            razorpayPaymentId: String(lockedPay.gateway_payment_id),
-            amountInr: Number(order.total_amount),
-            orderNumber: String(order.order_number),
-          });
-          refundId = refRes.refundId;
-        } catch {
-          // Proceed with refund state tracking and audit log
-        }
-      }
-
       await conn.execute(
-        "UPDATE payments SET status = 'REFUNDED', refund_id = COALESCE(?, refund_id) WHERE order_id = ?",
-        [refundId, orderId]
+        "UPDATE payments SET status = 'REFUNDED' WHERE order_id = ?",
+        [orderId]
       );
       if (order.payment_method === "WALLET") {
         await conn.execute(
@@ -1194,57 +1385,64 @@ router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
     return;
   }
 
-  const rows = await queryRows<RowDataPacket[]>(
-    "SELECT * FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
-    [invId, canteenId]
-  );
-  if (rows.length === 0) {
-    res.status(404).json({
-      success: false,
-      error: "Inventory item not found.",
-    });
-    return;
-  }
+  const movementError = { status: 400, error: "Invalid stock adjustment." };
 
-  const currentQty = Number(rows[0].quantity);
-  const unitCost = Number(rows[0].unit_cost || 0);
-  const isDeduct =
-    movementType === "CONSUMPTION" ||
-    movementType === "WASTAGE" ||
-    movementType === "EXPIRY" ||
-    (movementType === "ADJUSTMENT" && direction === "DEDUCT");
+  let sync: InventorySyncResult;
+  try {
+    sync = await withTransaction(async (conn) => {
+      const [rows] = await conn.query<RowDataPacket[]>(
+        "SELECT * FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1 FOR UPDATE",
+        [invId, canteenId]
+      );
+      if (rows.length === 0) {
+        movementError.status = 404;
+        movementError.error = "Inventory item not found.";
+        throw new Error(movementError.error);
+      }
 
-  if (isDeduct && currentQty < qty) {
-    res.status(400).json({
-      success: false,
-      error: `Insufficient stock (${currentQty} ${rows[0].unit} available).`,
-    });
-    return;
-  }
+      const currentQty = Number(rows[0].quantity);
+      const unitCost = Number(rows[0].unit_cost || 0);
+      const isDeduct =
+        movementType === "CONSUMPTION" ||
+        movementType === "WASTAGE" ||
+        movementType === "EXPIRY" ||
+        (movementType === "ADJUSTMENT" && direction === "DEDUCT");
 
-  const nextQty = Number((isDeduct ? currentQty - qty : currentQty + qty).toFixed(2));
+      if (isDeduct && currentQty < qty) {
+        movementError.status = 400;
+        movementError.error = `Insufficient stock (${currentQty} ${rows[0].unit} available).`;
+        throw new Error(movementError.error);
+      }
 
-  const sync = await withTransaction(async (conn) => {
-    await conn.execute("UPDATE inventory SET quantity = ? WHERE id = ?", [
-      nextQty,
-      invId,
-    ]);
-    await conn.execute(
-      `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, unit_cost_snapshot, reason, performed_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        crypto.randomUUID(),
+      const nextQty = Number((isDeduct ? currentQty - qty : currentQty + qty).toFixed(2));
+
+      await conn.execute("UPDATE inventory SET quantity = ? WHERE id = ?", [
+        nextQty,
         invId,
-        canteenId,
-        movementType,
-        qty,
-        unitCost,
-        reason?.trim() || `${movementType} entry`,
-        req.user!.id,
-      ]
-    );
-    return syncMenuAvailabilityFromRecipes(conn, canteenId);
-  });
+      ]);
+      await conn.execute(
+        `INSERT INTO inventory_movements (id, inventory_id, canteen_id, movement_type, quantity, unit_cost_snapshot, reason, performed_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          crypto.randomUUID(),
+          invId,
+          canteenId,
+          movementType,
+          qty,
+          unitCost,
+          reason?.trim() || `${movementType} entry`,
+          req.user!.id,
+        ]
+      );
+      return syncMenuAvailabilityFromRecipes(conn, canteenId);
+    });
+  } catch (err) {
+    res.status(movementError.status).json({
+      success: false,
+      error: (err as Error).message || movementError.error,
+    });
+    return;
+  }
 
   if (ioV2) {
     if (
@@ -1314,19 +1512,26 @@ router.put("/recipes/:menuItemId", async (req: Request, res: Response) => {
     return;
   }
 
-  const cleanList = (ingredients || [])
-    .map((ing) => ({
-      inventoryId: String(ing.inventoryId || ""),
-      quantityRequired: Number(ing.quantityRequired),
-    }))
-    .filter((ing) => ing.inventoryId && ing.quantityRequired > 0);
+  const dedupedMap = new Map<string, number>();
+  for (const ing of ingredients || []) {
+    const invId = String(ing.inventoryId || "");
+    const qtyReq = Number(ing.quantityRequired);
+    if (invId && qtyReq > 0) {
+      dedupedMap.set(invId, qtyReq);
+    }
+  }
+  const cleanList = Array.from(dedupedMap.entries()).map(
+    ([inventoryId, quantityRequired]) => ({ inventoryId, quantityRequired })
+  );
 
-  for (const ing of cleanList) {
-    const [invRow] = await queryRows<RowDataPacket[]>(
-      "SELECT id FROM inventory WHERE id = ? AND canteen_id = ? AND is_deleted = 0 LIMIT 1",
-      [ing.inventoryId, canteenId]
+  if (cleanList.length > 0) {
+    const invIds = cleanList.map((i) => i.inventoryId);
+    const ph = invIds.map(() => "?").join(",");
+    const validRows = await queryRows<RowDataPacket[]>(
+      `SELECT id FROM inventory WHERE id IN (${ph}) AND canteen_id = ? AND is_deleted = 0`,
+      [...invIds, canteenId]
     );
-    if (!invRow) {
+    if (validRows.length !== invIds.length) {
       res.status(400).json({
         success: false,
         error: "All recipe ingredients must belong to your canteen inventory.",

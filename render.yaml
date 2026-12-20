@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: campusbite-v2-api
+    name: campteen-api
     runtime: node
     rootDir: backend
     buildCommand: npm install && npm run build
@@ -15,6 +15,8 @@ services:
         value: campusbite_v2
       - key: V2_DB_SSL
         value: "true"
+      - key: V2_JWT_EXPIRES_IN
+        value: "12h"
       - key: V2_DATABASE_URL
         sync: false
       - key: V2_DB_HOST
@@ -38,16 +40,12 @@ services:
       - key: SMTP_PORT
         value: "587"
       - key: SMTP_USER
-        sync: false
+        value: campteen.zeal@gmail.com
       - key: SMTP_PASS
         sync: false
       - key: SMTP_FROM
-        sync: false
-      - key: RAZORPAY_KEY_ID
-        sync: false
-      - key: RAZORPAY_KEY_SECRET
-        sync: false
-      - key: RAZORPAY_WEBHOOK_SECRET
+        value: "Campteen <campteen.zeal@gmail.com>"
+      - key: GOOGLE_CLIENT_ID
         sync: false
       - key: ADMIN_BOOTSTRAP_EMAIL
         sync: false

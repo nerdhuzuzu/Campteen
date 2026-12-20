@@ -23,9 +23,12 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiV2 } from "@/lib/api";
+import { useShallow } from "zustand/react/shallow";
 import { useV2Store } from "@/stores/v2Store";
 import { ShareQrModal } from "@/components/ShareQrModal";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { EDITORIAL_FOOD_ASSETS } from "@/lib/dishImages";
 
 type PortalRoleTab = "customer" | "manager" | "admin";
 
@@ -45,31 +48,31 @@ const PORTAL_HERO_CONFIG: Record<
   }
 > = {
   customer: {
-    eyebrow: "Campus dining",
-    badge: "Customer portal",
+    eyebrow: "College dining",
+    badge: "Campus Canteen",
     dotClass: "bg-primary",
     iconBgClass: "bg-primary text-primary-foreground",
     icon: <UtensilsCrossed className="h-4 w-4" strokeWidth={1.75} />,
-    headline: "Fresh campus meals, picked up at the counter.",
+    headline: "Good food on campus, without the counter line.",
     subtext:
-      "Browse open canteens and cafes, pay online or via wallet, and collect your order when your ticket number is called.",
-    footerLeft: "Public menus & instant ordering",
-    footerRight: "Counter pickup tickets",
+      "See today's menu across college canteens, pay online or with cash, and pick up when your ticket number is called.",
+    footerLeft: "Daily campus menus",
+    footerRight: "Easy counter pickup",
     highlights: [
       {
         code: "01",
         icon: <Store className="h-4 w-4 text-primary" strokeWidth={1.5} />,
-        text: "Live menus, stock availability, and prep times across active campus outlets",
+        text: "See today's fresh items and kitchen prep times before you walk over",
       },
       {
         code: "02",
         icon: <Ticket className="h-4 w-4 text-primary" strokeWidth={1.5} />,
-        text: "Real-time order progress with a clear pickup ticket number at checkout",
+        text: "Pay via student wallet or cash at the counter and pick up with your ticket number",
       },
       {
         code: "03",
         icon: <CreditCard className="h-4 w-4 text-primary" strokeWidth={1.5} />,
-        text: "Razorpay checkout, campus wallet ledger, and monthly dining budget tracking",
+        text: "Keep track of active orders, receipts, and monthly canteen spending in one place",
       },
     ],
   },
@@ -157,55 +160,76 @@ function AuthShell({
   onOpenShare?: () => void;
   children: React.ReactNode;
 }) {
-  const { theme, toggleTheme } = useV2Store();
+  const { theme, toggleTheme } = useV2Store(
+    useShallow((s) => ({ theme: s.theme, toggleTheme: s.toggleTheme }))
+  );
   const cfg = PORTAL_HERO_CONFIG[activeTab];
+
+  const heroImage =
+    activeTab === "manager"
+      ? EDITORIAL_FOOD_ASSETS.riceBowl
+      : activeTab === "admin"
+        ? EDITORIAL_FOOD_ASSETS.chaiCoffee
+        : EDITORIAL_FOOD_ASSETS.thali;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
-      {/* Left Warm Charcoal Brand Panel */}
-      <aside className="hidden lg:flex lg:w-5/12 xl:w-[46%] flex-col justify-between border-r border-[#2b2724] bg-[#191817] p-10 xl:p-12 text-[#efe9de]">
+      {/* Left Forest-Green Editorial Showcase Panel */}
+      <aside className="hidden lg:flex lg:w-5/12 xl:w-[46%] flex-col justify-between border-r border-[#245546] bg-[#173E32] p-10 xl:p-12 text-[#F8F7F1]">
         <div className="flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-3">
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${cfg.iconBgClass}`}
-            >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#F8F7F1]/25 bg-[#F8F7F1]/10 text-[#F8F7F1]">
               {cfg.icon}
             </div>
             <div>
-              <span className="text-base font-medium tracking-tight text-[#efe9de]">
+              <span className="font-display text-xl font-semibold uppercase tracking-[0.08em] text-[#F8F7F1]">
                 Campteen
               </span>
-              <span className="block text-xs text-[#a69f95]">{cfg.badge}</span>
+              <span className="block text-[10px] uppercase tracking-[0.16em] text-[#DCE8D9]">
+                {cfg.badge}
+              </span>
             </div>
           </Link>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2f2b27] bg-[#22201d] px-2.5 py-1 text-xs text-[#d6cfc4]">
-            <span className={`h-1.5 w-1.5 rounded-full ${cfg.dotClass}`} />
+          <span className="inline-flex items-center gap-1.5 border border-[#F8F7F1]/20 bg-[#123228] px-3 py-1 text-[11px] uppercase tracking-wider text-[#DCE8D9]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D2A447]" />
             {cfg.eyebrow}
           </span>
         </div>
 
         <div className="my-auto max-w-md space-y-6">
+          <div className="flex items-center gap-5">
+            <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full border-2 border-[#D2A447]/65 bg-[#F8F7F1] shadow-soft">
+              <img
+                src={heroImage}
+                alt="Fresh Indian campus dining"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-[#DCE8D9]">
+              Elevated dining reimagined for university campuses
+            </p>
+          </div>
+
           <div className="space-y-3">
-            <h1 className="text-3xl font-semibold leading-tight tracking-tight text-[#faf7f2]">
+            <h1 className="font-display text-3xl xl:text-4xl font-medium leading-[1.08] tracking-tight text-[#F8F7F1]">
               {cfg.headline}
             </h1>
-            <p className="text-sm leading-relaxed text-[#a69f95]">
+            <p className="text-sm leading-relaxed text-[#DCE8D9]/85">
               {cfg.subtext}
             </p>
           </div>
 
-          <div className="divide-y divide-[#2a2623] rounded-xl border border-[#2a2623] bg-[#1f1d1b]">
+          <div className="divide-y divide-[#F8F7F1]/15 border border-[#F8F7F1]/20 bg-[#123228]/70">
             {cfg.highlights.map((item) => (
               <div
                 key={item.code}
                 className="flex items-start gap-3 px-4 py-3.5"
               >
-                <span className="mt-0.5 font-mono text-[11px] tabular-nums text-[#7e776e]">
+                <span className="mt-0.5 font-mono text-[11px] tabular-nums text-[#D2A447]">
                   {item.code}
                 </span>
-                <div className="mt-0.5 shrink-0">{item.icon}</div>
-                <p className="text-xs leading-relaxed text-[#dfd9ce]">
+                <p className="text-xs leading-relaxed text-[#F8F7F1]/90">
                   {item.text}
                 </p>
               </div>
@@ -213,7 +237,7 @@ function AuthShell({
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#2a2623] pt-5 text-xs text-[#8d857b]">
+        <div className="flex items-center justify-between border-t border-[#F8F7F1]/15 pt-5 text-xs text-[#DCE8D9]/80">
           <span>{cfg.footerLeft}</span>
           <span className="font-mono text-[11px]">{cfg.footerRight}</span>
         </div>
@@ -224,16 +248,14 @@ function AuthShell({
         {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2">
           <Link to="/" className="flex items-center gap-2.5 lg:hidden min-w-0">
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${cfg.iconBgClass}`}
-            >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center bg-[#173E32] text-[#F8F7F1]">
               {cfg.icon}
             </div>
             <div className="min-w-0">
-              <span className="block truncate text-sm font-medium tracking-tight text-foreground">
+              <span className="block truncate font-display text-lg font-semibold uppercase tracking-[0.06em] text-foreground">
                 Campteen
               </span>
-              <span className="block truncate text-[11px] text-muted-foreground">
+              <span className="block truncate text-[10px] uppercase tracking-wider text-muted-foreground">
                 {cfg.badge}
               </span>
             </div>
@@ -242,7 +264,7 @@ function AuthShell({
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             <Link
               to="/"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 sm:px-3 text-xs font-medium text-foreground transition-colors duration-150 ease-unslop hover:bg-muted"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors duration-150 ease-unslop hover:border-primary/40"
               title="Browse public campus menus"
             >
               <Store className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
@@ -253,23 +275,23 @@ function AuthShell({
               <button
                 type="button"
                 onClick={onOpenShare}
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-primary/30 bg-primary/10 px-2.5 sm:px-3 text-xs font-medium text-primary transition-colors duration-150 ease-unslop hover:bg-primary/15"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors duration-150 ease-unslop hover:border-primary/40"
                 title="Share Campteen via QR code"
               >
-                <Share2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <Share2 className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
                 <span>Share</span>
               </button>
             )}
 
             <nav
               aria-label="Portal Role Switcher"
-              className="inline-flex shrink-0 rounded-lg border border-border bg-muted/60 p-0.5 text-xs font-medium"
+              className="inline-flex shrink-0 border border-border bg-card text-xs font-medium"
             >
               <Link
                 to="/login/customer"
-                className={`rounded-md px-2.5 py-1.5 whitespace-nowrap transition-colors duration-150 ease-unslop ${
+                className={`px-2.5 py-2 whitespace-nowrap transition-colors duration-150 ease-unslop ${
                   activeTab === "customer"
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-[#173E32] text-[#F8F7F1]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -277,9 +299,9 @@ function AuthShell({
               </Link>
               <Link
                 to="/login/manager"
-                className={`rounded-md px-2.5 py-1.5 whitespace-nowrap transition-colors duration-150 ease-unslop ${
+                className={`px-2.5 py-2 whitespace-nowrap transition-colors duration-150 ease-unslop border-l border-border ${
                   activeTab === "manager"
-                    ? "bg-secondary text-secondary-foreground"
+                    ? "bg-[#173E32] text-[#F8F7F1]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -287,9 +309,9 @@ function AuthShell({
               </Link>
               <Link
                 to="/login/admin"
-                className={`rounded-md px-2.5 py-1.5 whitespace-nowrap transition-colors duration-150 ease-unslop ${
+                className={`px-2.5 py-2 whitespace-nowrap transition-colors duration-150 ease-unslop border-l border-border ${
                   activeTab === "admin"
-                    ? "bg-foreground text-background"
+                    ? "bg-[#173E32] text-[#F8F7F1]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -301,7 +323,7 @@ function AuthShell({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors duration-150 ease-unslop hover:bg-muted hover:text-foreground"
+              className="flex h-9 w-9 shrink-0 items-center justify-center border border-border bg-card text-muted-foreground transition-colors duration-150 ease-unslop hover:text-foreground"
             >
               {theme === "dark" ? (
                 <Sun className="h-4 w-4" strokeWidth={1.5} />
@@ -315,23 +337,23 @@ function AuthShell({
         {/* Main Card Container */}
         <main className="mx-auto my-8 w-full max-w-md">
           <div className="mb-5">
-            <div className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <span className={`h-2 w-2 rounded-full ${cfg.dotClass}`} />
+            <div className="mb-1.5 inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] font-medium text-muted-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#D2A447]" />
               <span>{cfg.badge}</span>
             </div>
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-foreground">
               {title}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
           </div>
 
-          <div className="rounded-xl border border-border bg-card p-6 sm:p-7 text-card-foreground">
+          <div className="border border-border bg-card p-6 sm:p-7 shadow-soft text-card-foreground">
             {children}
           </div>
         </main>
 
         <footer className="text-center text-xs text-muted-foreground">
-          Campteen Centralized Canteen Platform · Protected by role-based access control
+          Campteen · Everyday campus dining
         </footer>
       </div>
     </div>
@@ -451,8 +473,8 @@ export function CustomerLoginPage() {
     <>
       <AuthShell
         activeTab="customer"
-        title="Customer sign in"
-        subtitle="Sign in with your verified email address and password to place orders."
+        title="Welcome back"
+        subtitle="Sign in with your verified email to order from campus canteens."
         showShareButton={true}
         onOpenShare={() => setShareModalOpen(true)}
       >
@@ -522,7 +544,7 @@ export function CustomerLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#173E32] text-sm font-medium text-[#F8F7F1] transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
           >
             {loading ? (
               <>
@@ -536,6 +558,26 @@ export function CustomerLoginPage() {
               </>
             )}
           </button>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="mx-3 shrink text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              or
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
+          <GoogleSignInButton
+            onSuccess={() =>
+              navigate(
+                redirectTarget === "checkout"
+                  ? "/customer/dashboard?checkout=1"
+                  : redirectTarget.startsWith("/")
+                    ? redirectTarget
+                    : "/customer/dashboard"
+              )
+            }
+          />
 
           <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
             <span>New to Campteen?</span>
@@ -848,14 +890,14 @@ export function CustomerRegisterPage() {
   return (
     <AuthShell
       activeTab="customer"
-      title="Create customer account"
-      subtitle="Verify your email address with a one-time 6-digit security code."
+      title="Create your account"
+      subtitle="Verify your email address with a 6-digit code to start ordering."
     >
       {/* Active Verification Banner */}
       <div className="mb-5 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3.5 py-2.5 text-xs font-medium text-foreground">
         <Mail className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.5} />
         <span>
-          Email OTP verification · 5-minute validity · One-time use
+          We&apos;ll send a 6-digit verification code to your email address
         </span>
       </div>
 
@@ -1036,7 +1078,7 @@ export function CustomerRegisterPage() {
         <button
           type="submit"
           disabled={loading}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#173E32] text-sm font-medium text-[#F8F7F1] transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
         >
           {loading ? (
             <>
@@ -1050,6 +1092,26 @@ export function CustomerRegisterPage() {
             </>
           )}
         </button>
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-grow border-t border-border" />
+          <span className="mx-3 shrink text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            or
+          </span>
+          <div className="flex-grow border-t border-border" />
+        </div>
+
+        <GoogleSignInButton
+          onSuccess={() =>
+            navigate(
+              redirectTarget === "checkout"
+                ? "/customer/dashboard?checkout=1"
+                : redirectTarget.startsWith("/")
+                  ? redirectTarget
+                  : "/customer/dashboard"
+            )
+          }
+        />
 
         <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
           <span>Already have an account?</span>
@@ -1159,7 +1221,7 @@ export function ManagerLoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-secondary text-sm font-medium text-secondary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#173E32] text-sm font-medium text-[#F8F7F1] transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
         >
           {loading ? (
             <>
@@ -1280,7 +1342,7 @@ export function AdminLoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-foreground text-sm font-medium text-background transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#173E32] text-sm font-medium text-[#F8F7F1] transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:opacity-50"
         >
           {loading ? (
             <>

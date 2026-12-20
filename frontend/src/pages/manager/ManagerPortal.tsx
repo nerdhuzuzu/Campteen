@@ -34,6 +34,10 @@ import {
   ExternalLink,
   Star,
   MessageSquare,
+  LayoutDashboard,
+  History,
+  Archive,
+  Eye,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -48,17 +52,64 @@ import {
 } from "recharts";
 import toast from "react-hot-toast";
 import { apiV2, formatINR, getSocketV2, resolveMediaUrl } from "@/lib/api";
+import { resolveDishPhoto } from "@/lib/dishImages";
 import { exportRowsToCsv, exportRowsToExcel } from "@/lib/exportReport";
 import { playKitchenAlertChime } from "@/lib/sound";
+import { useShallow } from "zustand/react/shallow";
 import { useV2Store } from "@/stores/v2Store";
 
 type ManagerTab =
+  | "overview"
   | "orders"
+  | "history"
   | "menu"
   | "inventory"
   | "analytics"
   | "reviews"
   | "settings";
+
+interface ManagerOrderItemRecord {
+  id: string;
+  item_name_snapshot: string;
+  unit_price_snapshot?: number;
+  quantity: number;
+  line_total: number;
+}
+
+interface ManagerOrderRecord {
+  id: string;
+  order_number: string;
+  token_number?: number | null;
+  pickup_token?: string | null;
+  elapsed_minutes?: number;
+  expected_prep_minutes?: number;
+  is_delayed?: boolean;
+  customer_name: string;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  status: string;
+  subtotal?: number;
+  tax_amount?: number;
+  total_amount: number;
+  payment_method: string;
+  payment_status: string;
+  payment_gateway_status?: string | null;
+  transaction_ref?: string | null;
+  gateway_order_id?: string | null;
+  gateway_payment_id?: string | null;
+  payment_channel?: string | null;
+  failure_reason?: string | null;
+  paid_at?: string | null;
+  refund_id?: string | null;
+  special_instructions: string | null;
+  rejection_reason: string | null;
+  queue_archived?: number | boolean;
+  queue_archived_at?: string | null;
+  completed_at?: string | null;
+  cancelled_at?: string | null;
+  created_at: string;
+  items: ManagerOrderItemRecord[];
+}
 
 interface MenuItemRecord {
   id: string;
@@ -77,10 +128,17 @@ interface MenuItemRecord {
 }
 
 export function ManagerPortal() {
-  const { user, logout, theme, toggleTheme } = useV2Store();
+  const { user, logout, theme, toggleTheme } = useV2Store(
+    useShallow((s) => ({
+      user: s.user,
+      logout: s.logout,
+      theme: s.theme,
+      toggleTheme: s.toggleTheme,
+    }))
+  );
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<ManagerTab>("orders");
+  const [tab, setTab] = useState<ManagerTab>("overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [kdsMonitorMode, setKdsMonitorMode] = useState(false);
   const [kdsSoundEnabled, setKdsSoundEnabled] = useState(true);
@@ -134,6 +192,20 @@ export function ManagerPortal() {
   // Reject Order Modal
   const [rejectOrderId, setRejectOrderId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
+
+  // Live Order Queue Archive & Order History State
+  const [archiveTargetOrder, setArchiveTargetOrder] =
+    useState<ManagerOrderRecord | null>(null);
+  const [archivingOrderId, setArchivingOrderId] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<
+    "ALL" | "COMPLETED" | "CANCELLED" | "REJECTED" | "ARCHIVED"
+  >("ALL");
+  const [historyStartDate, setHistoryStartDate] = useState("");
+  const [historyEndDate, setHistoryEndDate] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [selectedHistoryOrder, setSelectedHistoryOrder] =
+    useState<ManagerOrderRecord | null>(null);
 
   // Inventory Form & Stock Movement Modal
   const [invForm, setInvForm] = useState({
@@ -199,7 +271,8 @@ export function ManagerPortal() {
     }) => {
       if (
         kdsSoundEnabled &&
-        (payload?.payment_method !== "RAZORPAY" ||
+        (payload?.payment_method === "CASH" ||
+          payload?.payment_method === "WALLET" ||
           payload?.payment_status === "PAID")
       ) {
         playKitchenAlertChime();
@@ -208,6 +281,9 @@ export function ManagerPortal() {
         );
       }
       void queryClient.invalidateQueries({ queryKey: ["v2-mgr-orders"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["v2-mgr-orders-history"],
+      });
       void queryClient.invalidateQueries({ queryKey: ["v2-mgr-analytics"] });
       void queryClient.invalidateQueries({ queryKey: ["v2-mgr-menu"] });
     };
@@ -224,6 +300,9 @@ export function ManagerPortal() {
         );
       }
       void queryClient.invalidateQueries({ queryKey: ["v2-mgr-orders"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["v2-mgr-orders-history"],
+      });
       void queryClient.invalidateQueries({ queryKey: ["v2-mgr-analytics"] });
       void queryClient.invalidateQueries({ queryKey: ["v2-mgr-menu"] });
     };
@@ -295,6 +374,47 @@ export function ManagerPortal() {
     queryKey: ["v2-mgr-orders"],
     queryFn: async () => (await apiV2.get("/manager/orders")).data.data,
     refetchInterval: 8000,
+  });
+
+  const historyQuery = useQuery<{
+    orders: ManagerOrderRecord[];
+    pagination: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
+  }>({
+    queryKey: [
+      "v2-mgr-orders-history",
+      historyStatusFilter,
+      historySearch,
+      historyStartDate,
+      historyEndDate,
+      historyPage,
+    ],
+    enabled: tab === "history",
+    queryFn: async () => {
+      const res = await apiV2.get("/manager/orders/history", {
+        params: {
+          status: historyStatusFilter,
+          ...(historySearch.trim() ? { search: historySearch.trim() } : {}),
+          ...(historyStartDate ? { startDate: historyStartDate } : {}),
+          ...(historyEndDate ? { endDate: historyEndDate } : {}),
+          page: historyPage,
+          limit: 30,
+        },
+      });
+      return {
+        orders: res.data.data ?? [],
+        pagination: res.data.pagination ?? {
+          total: 0,
+          page: 1,
+          limit: 30,
+          totalPages: 1,
+        },
+      };
+    },
   });
 
   const categoriesQuery = useQuery({
@@ -389,7 +509,7 @@ export function ManagerPortal() {
         imageUrl: res.data.data.imageUrl,
         imageId: res.data.data.imageId,
       }));
-      toast.success("Food photograph uploaded to persistent storage!");
+      toast.success("Dish image uploaded to persistent storage!");
     } catch {
       toast.error("Image upload failed (Max 5MB JPEG/PNG/WEBP).");
     } finally {
@@ -487,12 +607,39 @@ export function ManagerPortal() {
       setRejectOrderId(null);
       setRejectionReason("");
       await queryClient.invalidateQueries({ queryKey: ["v2-mgr-orders"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["v2-mgr-orders-history"],
+      });
       await queryClient.invalidateQueries({ queryKey: ["v2-mgr-analytics"] });
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data
           ?.error || "Could not update order status.";
       toast.error(msg);
+    }
+  };
+
+  const handleArchiveCompletedOrder = async (orderId: string) => {
+    setArchivingOrderId(orderId);
+    try {
+      const res = await apiV2.patch(`/manager/orders/${orderId}/archive`);
+      toast.success(
+        res.data.message ||
+          "Order removed from Live Order Queue and retained in Order History."
+      );
+      setArchiveTargetOrder(null);
+      await queryClient.invalidateQueries({ queryKey: ["v2-mgr-orders"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["v2-mgr-orders-history"],
+      });
+      await queryClient.invalidateQueries({ queryKey: ["v2-mgr-analytics"] });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data
+          ?.error || "Could not remove order from Live Order Queue.";
+      toast.error(msg);
+    } finally {
+      setArchivingOrderId(null);
     }
   };
 
@@ -802,8 +949,10 @@ export function ManagerPortal() {
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: "orders", label: "Live Order Queue (KDS)", icon: ClipboardList },
-    { id: "menu", label: "Menu & Photography", icon: UtensilsCrossed },
+    { id: "overview", label: "Dashboard Overview", icon: LayoutDashboard },
+    { id: "orders", label: "Live Order Queue", icon: ClipboardList },
+    { id: "history", label: "Order History", icon: History },
+    { id: "menu", label: "Menu", icon: UtensilsCrossed },
     { id: "inventory", label: "Smart Inventory", icon: Boxes },
     { id: "analytics", label: "Sales & Analytics", icon: BarChart3 },
     { id: "reviews", label: "Ratings & Reviews", icon: MessageSquare },
@@ -813,21 +962,21 @@ export function ManagerPortal() {
   const SidebarContent = ({ onSelect }: { onSelect?: () => void }) => (
     <div className="flex h-full flex-col justify-between p-4">
       <div>
-        <div className="flex items-center gap-3 px-3 py-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-ops-600 text-white shadow-sm">
-            <ChefHat className="h-5 w-5" />
+        <div className="flex items-center gap-3 border-b border-border px-2 pb-4 pt-1">
+          <div className="flex h-9 w-9 items-center justify-center bg-[#173E32] text-[#F8F7F1]">
+            <ChefHat className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div className="truncate">
-            <span className="font-display text-base font-bold text-foreground">
+            <span className="font-display text-lg font-semibold uppercase tracking-[0.06em] text-foreground">
               Campteen
             </span>
-            <span className="block truncate text-[11px] font-semibold uppercase tracking-wider text-ops-600">
+            <span className="block truncate text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {establishment?.name || user?.canteenName || "Canteen Ops"}
             </span>
           </div>
         </div>
 
-        <nav className="mt-6 space-y-1">
+        <nav className="mt-5 space-y-1">
           {navItems.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -836,10 +985,10 @@ export function ManagerPortal() {
                 setTab(id);
                 onSelect?.();
               }}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
+              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                 tab === id
-                  ? "bg-ops-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                  ? "border-l-2 border-[#173E32] bg-card text-foreground font-semibold"
+                  : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -849,13 +998,15 @@ export function ManagerPortal() {
         </nav>
       </div>
 
-      <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-        <div className="flex items-center justify-between px-3 py-2">
+      <div className="border-t border-border pt-4">
+        <div className="flex items-center justify-between px-2 py-2">
           <div className="truncate">
-            <p className="truncate text-sm font-semibold text-foreground">
+            <p className="truncate text-xs font-semibold text-foreground">
               {user?.fullName}
             </p>
-            <p className="truncate text-xs text-slate-500">{user?.email}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {user?.email}
+            </p>
           </div>
           <button
             type="button"
@@ -863,7 +1014,7 @@ export function ManagerPortal() {
               await logout();
               navigate("/login/manager");
             }}
-            className="rounded-xl p-2 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+            className="border border-border bg-card p-2 text-muted-foreground hover:text-destructive transition-colors"
             title="Sign Out"
           >
             <LogOut className="h-4 w-4" />
@@ -874,10 +1025,10 @@ export function ManagerPortal() {
   );
 
   return (
-    <div className="flex min-h-screen bg-background text-slate-900 dark:text-slate-100">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar (Hidden in distraction-free KDS Monitor Mode) */}
       {!kdsMonitorMode && (
-        <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
+        <aside className="hidden w-64 shrink-0 border-r border-border bg-surface-secondary lg:block">
           <SidebarContent />
         </aside>
       )}
@@ -886,14 +1037,14 @@ export function ManagerPortal() {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-card">
+          <aside className="relative z-10 w-64 border-r border-border bg-surface-secondary">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="absolute right-3 top-3 p-1.5 text-muted-foreground hover:text-foreground"
             >
               <X className="h-5 w-5" />
             </button>
@@ -904,25 +1055,27 @@ export function ManagerPortal() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-card/90 px-4 backdrop-blur-md sm:px-6 border-border">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-xs px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+              className="border border-border bg-card p-2 text-muted-foreground hover:text-foreground lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              Kitchen Feed Active
+            <span className="inline-flex items-center gap-2 border border-border bg-card px-3 py-1 text-[11px] uppercase tracking-wider font-medium text-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#173E32] dark:bg-[#8ec9ad]" />
+              Kitchen Live
             </span>
-            <span className="hidden sm:inline-block text-xs text-slate-500 dark:text-slate-400">
-              {establishment?.name || user?.canteenName} • Hours:{" "}
+            <span className="hidden sm:inline-block text-xs text-muted-foreground">
+              {establishment?.name || user?.canteenName} · Hours:{" "}
               {establishment?.opening_time || "08:00"}–
-              {establishment?.closing_time || "20:00"} • Crowd:{" "}
-              <strong>{establishment?.crowd_level || "LOW"}</strong>
+              {establishment?.closing_time || "20:00"} · Crowd:{" "}
+              <strong className="text-foreground">
+                {establishment?.crowd_level || "LOW"}
+              </strong>
             </span>
           </div>
 
@@ -945,7 +1098,7 @@ export function ManagerPortal() {
                 });
                 setMenuModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-ops-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-ops-700"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#173E32] px-4 py-2 text-xs font-medium text-[#F8F7F1] hover:opacity-90 transition-opacity"
             >
               <Plus className="h-4 w-4" />{" "}
               <span className="hidden sm:inline">Add Dish to Menu</span>
@@ -954,84 +1107,240 @@ export function ManagerPortal() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="border border-border bg-card p-2 text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Toggle theme"
             >
               {theme === "dark" ? (
-                <Sun className="h-5 w-5" />
+                <Sun className="h-4 w-4" />
               ) : (
-                <Moon className="h-5 w-5" />
+                <Moon className="h-4 w-4" />
               )}
             </button>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
-          {/* Top KPI Strip (Hidden in KDS Monitor Mode to maximize ticket area) */}
-          {!kdsMonitorMode && (
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Today’s Orders
-                </span>
-                <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-                  {summary?.todayOrders ?? 0}
-                </p>
-                <span className="text-[11px] text-slate-500">
-                  AOV: {formatINR(summary?.averageOrderValue ?? 0)}
-                </span>
+          {/* ================================================================= */}
+          {/* TAB 0: MANAGER OVERVIEW DASHBOARD                                 */}
+          {/* ================================================================= */}
+          {tab === "overview" && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-xl sm:text-2xl font-semibold text-foreground">
+                    Dashboard Overview
+                  </h1>
+                  <p className="text-xs text-muted-foreground">
+                    Daily performance snapshot for{" "}
+                    <span className="font-semibold text-foreground">
+                      {establishment?.name || user?.canteenName || "your outlet"}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab("orders")}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#173E32] px-4 text-xs font-medium text-[#F8F7F1] hover:opacity-90 transition-opacity"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    Open Live Queue
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab("menu")}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  >
+                    <UtensilsCrossed className="h-3.5 w-3.5" />
+                    Manage Menu
+                  </button>
+                </div>
               </div>
-              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Today’s Revenue
-                </span>
-                <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-ops-600 dark:text-emerald-400">
-                  {formatINR(summary?.todayRevenue ?? 0)}
-                </p>
-                <span className="text-[11px] text-slate-500">
-                  Month: {formatINR(summary?.monthlyRevenue ?? 0)}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Active / Completed
-                </span>
-                <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-                  {summary?.pendingOrders ?? 0}{" "}
-                  <span className="text-base font-medium text-slate-400">
-                    / {summary?.completedOrders ?? 0}
+
+              {/* Primary Overview KPI Strip (Overview Only) */}
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Today’s Orders
                   </span>
-                </p>
-                <span className="text-[11px] text-slate-500">
-                  Avg Prep: ~{summary?.avgPrepTimeMinutes ?? 10}m
-                </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-foreground">
+                    {summary?.todayOrders ?? 0}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    AOV: {formatINR(summary?.averageOrderValue ?? 0)}
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Today’s Revenue
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-ops-600 dark:text-emerald-400">
+                    {formatINR(summary?.todayRevenue ?? 0)}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Month: {formatINR(summary?.monthlyRevenue ?? 0)}
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Active / Completed
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-foreground">
+                    {summary?.pendingOrders ?? 0}{" "}
+                    <span className="text-base font-medium text-muted-foreground">
+                      / {summary?.completedOrders ?? 0}
+                    </span>
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Avg Prep: ~{summary?.avgPrepTimeMinutes ?? 10}m
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Inventory Alerts
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-amber-600">
+                    {summary?.lowStockCount ?? 0}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Stock Value: {formatINR(summary?.totalInventoryValue ?? 0)}
+                  </span>
+                </div>
               </div>
-              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Inventory Alerts
-                </span>
-                <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-amber-600">
-                  {summary?.lowStockCount ?? 0}
-                </p>
-                <span className="text-[11px] text-slate-500">
-                  Stock Value: {formatINR(summary?.totalInventoryValue ?? 0)}
-                </span>
+
+              {/* Operational Snapshot Cards */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Kitchen Status
+                    </span>
+                    <Clock className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm text-foreground">
+                    <span className="font-semibold">{summary?.pendingOrders ?? 0}</span> active orders waiting or in preparation,{" "}
+                    <span className="font-semibold">{summary?.completedOrders ?? 0}</span> completed overall.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab("orders")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#173E32] dark:text-emerald-400 hover:underline"
+                  >
+                    Go to Live Order Queue <ArrowUpRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Menu & Stock Readiness
+                    </span>
+                    <UtensilsCrossed className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm text-foreground">
+                    <span className="font-semibold">
+                      {menuItems.filter((m) => m.is_available === 1).length}
+                    </span>{" "}
+                    of {menuItems.length} menu dishes currently available ·{" "}
+                    <span className="font-semibold text-amber-600">
+                      {summary?.lowStockCount ?? 0}
+                    </span>{" "}
+                    low-stock alerts.
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setTab("menu")}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#173E32] dark:text-emerald-400 hover:underline"
+                    >
+                      Open Menu <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab("inventory")}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#173E32] dark:text-emerald-400 hover:underline"
+                    >
+                      Check Stock <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Reviews & Counter Board
+                    </span>
+                    <Star className="h-4 w-4 text-amber-500" />
+                  </div>
+                  <p className="text-sm text-foreground">
+                    Rating:{" "}
+                    <span className="font-semibold">
+                      {Number(reviewsQuery.data?.summary?.averageRating ?? 0).toFixed(1)}★
+                    </span>{" "}
+                    ({reviewsQuery.data?.summary?.totalReviews ?? 0} reviews ·{" "}
+                    {reviewsQuery.data?.summary?.pendingReplies ?? 0} awaiting reply)
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setTab("reviews")}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#173E32] dark:text-emerald-400 hover:underline"
+                    >
+                      View Reviews <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                    {user?.canteenId && (
+                      <a
+                        href={`/pickup/${user.canteenId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#173E32] dark:text-emerald-400 hover:underline"
+                      >
+                        Pickup Display <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
           {/* ================================================================= */}
-          {/* TAB 1: LIVE KITCHEN DISPLAY SYSTEM (KDS)                          */}
+          {/* TAB 1: LIVE ORDER QUEUE (KDS)                                     */}
           {/* ================================================================= */}
           {tab === "orders" && (
             <div className="space-y-4">
+              {/* Order Management Sub-Tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setTab("orders")}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-card px-3.5 py-1.5 text-xs font-bold text-foreground shadow-soft"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5 text-ops-600 dark:text-emerald-400" />
+                    Live Order Queue ({orders.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryPage(1);
+                      setTab("history");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    Order History
+                  </button>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-base font-extrabold text-foreground">
-                    Kitchen Display System ({filteredOrders.length})
+                  <h2 className="font-display text-base font-semibold text-foreground">
+                    Live Order Queue ({filteredOrders.length})
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    Sorted by priority & order time · Delayed tickets flagged automatically
+                  <p className="text-xs text-muted-foreground">
+                    Active tickets stay prioritized by urgency · Completed orders remain here until manually removed
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1041,7 +1350,7 @@ export function ManagerPortal() {
                     className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
                       kdsSoundEnabled
                         ? "border-ops-600 bg-ops-600/10 text-ops-600 dark:text-emerald-300"
-                        : "border-border bg-card text-slate-500"
+                        : "border-border bg-card text-muted-foreground"
                     }`}
                     title="Toggle kitchen chime on new incoming orders"
                   >
@@ -1107,9 +1416,8 @@ export function ManagerPortal() {
                     className="h-8 rounded-xl border border-border bg-card px-2.5 text-xs font-bold text-foreground"
                   >
                     <option value="ALL">All Methods</option>
-                    <option value="RAZORPAY">Online (Razorpay)</option>
-                    <option value="WALLET">Wallet</option>
                     <option value="CASH">Cash</option>
+                    <option value="WALLET">Wallet</option>
                   </select>
                 </div>
               </div>
@@ -1139,13 +1447,30 @@ export function ManagerPortal() {
                 ))}
               </div>
 
-              {filteredOrders.length === 0 ? (
-                <div className="rounded-2xl border border-border bg-card p-14 text-center">
+              {ordersQuery.isLoading ? (
+                <div className="rounded-sm border border-border bg-card p-12 text-center text-xs font-semibold text-muted-foreground">
+                  Loading live order queue…
+                </div>
+              ) : ordersQuery.isError ? (
+                <div className="rounded-sm border border-red-300 bg-red-50/60 dark:bg-red-950/20 p-8 text-center space-y-2">
+                  <p className="text-xs font-bold text-red-700 dark:text-red-300">
+                    Could not load Live Order Queue.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void ordersQuery.refetch()}
+                    className="rounded-xl border border-red-300 bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : filteredOrders.length === 0 ? (
+                <div className="rounded-sm border border-border bg-card p-14 text-center">
                   <ClipboardList className="mx-auto h-9 w-9 text-slate-300" />
                   <h3 className="mt-3 font-display text-sm font-bold text-foreground">
                     No orders in this queue
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Incoming customer orders stream here automatically via Socket.IO.
                   </p>
                 </div>
@@ -1183,43 +1508,50 @@ export function ManagerPortal() {
                         line_total: number;
                       }>;
                     }) => {
-                      const isOnlineOrder = o.payment_method === "RAZORPAY";
                       const isOnlineUnpaid =
-                        isOnlineOrder && o.payment_status !== "PAID";
+                        o.payment_method !== "CASH" &&
+                        o.payment_status !== "PAID";
                       const displayToken =
                         o.pickup_token ||
                         (o.token_number ? String(o.token_number) : "") ||
                         o.order_number.split("-").pop() ||
                         o.order_number;
                       const isDelayed = Boolean(o.is_delayed);
+                      const isCompleted = o.status === "COMPLETED";
+                      const isInactiveTerminal =
+                        o.status === "CANCELLED" || o.status === "REJECTED";
                       return (
                       <div
                         key={o.id}
-                        className={`flex flex-col justify-between rounded-2xl border bg-card p-5 shadow-soft space-y-4 ${
+                        className={`flex flex-col justify-between rounded-2xl border p-5 shadow-soft space-y-4 ${
                           isDelayed
-                            ? "border-amber-500/80 ring-1 ring-amber-500/30"
-                            : "border-border"
+                            ? "border-amber-500/80 bg-card ring-1 ring-amber-500/30"
+                            : isCompleted
+                              ? "border-emerald-500/45 bg-emerald-50/25 dark:bg-emerald-950/15"
+                              : isInactiveTerminal
+                                ? "border-border bg-muted/25"
+                                : "border-border bg-card"
                         }`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="rounded-lg bg-ops-500/10 border border-ops-500/30 px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums text-ops-600 dark:text-emerald-400">
+                              <span className="rounded-lg bg-ops-500/10 border border-ops-500/30 px-2.5 py-1 font-mono text-sm font-semibold tabular-nums text-ops-600 dark:text-emerald-400">
                                 Token #{displayToken}
                               </span>
-                              <span className="truncate font-mono text-xs text-slate-400">
+                              <span className="truncate font-mono text-xs text-muted-foreground">
                                 ({o.order_number})
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {isDelayed && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                                   <AlertTriangle className="h-3 w-3" />
                                   Delayed · {o.elapsed_minutes}m
                                 </span>
                               )}
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                   o.status === "PLACED"
                                     ? "bg-amber-100 text-amber-800"
                                     : o.status === "COMPLETED"
@@ -1255,7 +1587,11 @@ export function ManagerPortal() {
                               }`}
                             >
                               <CreditCard className="h-3 w-3" />
-                              {isOnlineOrder ? "ONLINE" : o.payment_method}
+                              {o.payment_method === "CASH"
+                                ? "Cash"
+                                : o.payment_method === "WALLET"
+                                  ? "Wallet"
+                                  : "Online"}
                               {o.payment_channel &&
                               o.payment_channel !== o.payment_method
                                 ? ` · ${o.payment_channel}`
@@ -1263,7 +1599,7 @@ export function ManagerPortal() {
                               ({o.payment_status})
                             </button>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                             <span>
                               <Clock className="inline h-3 w-3 mr-1" />
                               {new Date(o.created_at).toLocaleTimeString()}
@@ -1305,7 +1641,7 @@ export function ManagerPortal() {
                           )}
                           {isOnlineUnpaid && o.status !== "REJECTED" && (
                             <p className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-[11px] font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                              Awaiting verified Razorpay payment. Online orders cannot be marked paid manually.
+                              Payment status is pending verification. Unpaid non-cash orders cannot be accepted manually.
                             </p>
                           )}
                         </div>
@@ -1397,6 +1733,21 @@ export function ManagerPortal() {
                               Complete Counter Pickup ✓
                             </button>
                           )}
+                          {o.status === "COMPLETED" && (
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                Pickup completed
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setArchiveTargetOrder(o as ManagerOrderRecord)}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-muted transition"
+                              >
+                                <Archive className="h-3.5 w-3.5" />
+                                Remove from Queue
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                       );
@@ -1408,17 +1759,400 @@ export function ManagerPortal() {
           )}
 
           {/* ================================================================= */}
-          {/* TAB 2: MENU & PERSISTENT FOOD PHOTOGRAPHY                         */}
+          {/* TAB 1B: ORDER HISTORY                                             */}
+          {/* ================================================================= */}
+          {tab === "history" && (
+            <div className="space-y-4">
+              {/* Order Management Sub-Tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setTab("orders")}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    Live Order Queue ({orders.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab("history")}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-card px-3.5 py-1.5 text-xs font-bold text-foreground shadow-soft"
+                  >
+                    <History className="h-3.5 w-3.5 text-ops-600 dark:text-emerald-400" />
+                    Order History ({historyQuery.data?.pagination.total ?? 0})
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-foreground">
+                    Order History ({historyQuery.data?.pagination.total ?? 0})
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Permanent outlet record of completed, cancelled, rejected, and queue-removed orders
+                  </p>
+                </div>
+              </div>
+
+              {/* Search & Filter Controls */}
+              <div className="rounded-sm border border-border bg-card p-4 shadow-soft flex flex-wrap items-end gap-3 text-xs">
+                <div className="flex-1 min-w-[200px]">
+                  <label className="mb-1 block font-bold text-muted-foreground">
+                    Search Order ID / Token #
+                  </label>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                    <input
+                      type="search"
+                      value={historySearch}
+                      onChange={(e) => {
+                        setHistorySearch(e.target.value);
+                        setHistoryPage(1);
+                      }}
+                      placeholder="Search CB2-... or #101 or customer..."
+                      className="h-9 w-full rounded-xl border border-input bg-transparent pl-8 pr-3 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-muted-foreground">
+                    Order Status
+                  </label>
+                  <select
+                    value={historyStatusFilter}
+                    onChange={(e) => {
+                      setHistoryStatusFilter(
+                        e.target.value as
+                          | "ALL"
+                          | "COMPLETED"
+                          | "CANCELLED"
+                          | "REJECTED"
+                          | "ARCHIVED"
+                      );
+                      setHistoryPage(1);
+                    }}
+                    aria-label="Filter historical orders by status"
+                    className="h-9 rounded-xl border border-input bg-card px-2.5 text-xs font-bold text-foreground"
+                  >
+                    <option value="ALL">All Historical</option>
+                    <option value="COMPLETED">Completed</option>
+                    <option value="ARCHIVED">Removed from Queue</option>
+                    <option value="CANCELLED">Cancelled</option>
+                    <option value="REJECTED">Rejected</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-muted-foreground">
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={historyStartDate}
+                    onChange={(e) => {
+                      setHistoryStartDate(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    aria-label="Filter history start date"
+                    className="h-9 rounded-xl border border-input bg-card px-2.5 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-muted-foreground">
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={historyEndDate}
+                    onChange={(e) => {
+                      setHistoryEndDate(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    aria-label="Filter history end date"
+                    className="h-9 rounded-xl border border-input bg-card px-2.5 text-xs"
+                  />
+                </div>
+
+                {(historySearch ||
+                  historyStatusFilter !== "ALL" ||
+                  historyStartDate ||
+                  historyEndDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistorySearch("");
+                      setHistoryStatusFilter("ALL");
+                      setHistoryStartDate("");
+                      setHistoryEndDate("");
+                      setHistoryPage(1);
+                    }}
+                    className="h-9 rounded-xl border border-border px-3 font-bold text-muted-foreground hover:text-foreground"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+
+              {historyQuery.isLoading ? (
+                <div className="rounded-sm border border-border bg-card p-12 text-center text-xs font-semibold text-muted-foreground">
+                  Loading canteen order history…
+                </div>
+              ) : historyQuery.isError ? (
+                <div className="rounded-sm border border-red-300 bg-red-50/60 dark:bg-red-950/20 p-8 text-center space-y-2">
+                  <p className="text-xs font-bold text-red-700 dark:text-red-300">
+                    Failed to load Order History.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void historyQuery.refetch()}
+                    className="rounded-xl border border-red-300 bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (historyQuery.data?.orders.length ?? 0) === 0 ? (
+                <div className="rounded-sm border border-border bg-card p-14 text-center">
+                  <History className="mx-auto h-9 w-9 text-slate-300" />
+                  <h3 className="mt-3 font-display text-sm font-bold text-foreground">
+                    No historical orders found
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Completed, cancelled, rejected, and queue-removed orders for your outlet will appear here.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden md:block rounded-sm border border-border bg-card overflow-x-auto shadow-soft">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3 font-bold">Order / Token</th>
+                          <th className="px-4 py-3 font-bold">Customer</th>
+                          <th className="px-4 py-3 font-bold">Items</th>
+                          <th className="px-4 py-3 font-bold">Total</th>
+                          <th className="px-4 py-3 font-bold">Date &amp; Time</th>
+                          <th className="px-4 py-3 font-bold">Status</th>
+                          <th className="px-4 py-3 font-bold">Payment</th>
+                          <th className="px-4 py-3 text-right font-bold">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {historyQuery.data!.orders.map((ho) => {
+                          const tokenLabel =
+                            ho.pickup_token ||
+                            (ho.token_number ? String(ho.token_number) : "") ||
+                            ho.order_number.split("-").pop() ||
+                            ho.order_number;
+                          const itemSummary = (ho.items ?? [])
+                            .map((it) => `${it.quantity}× ${it.item_name_snapshot}`)
+                            .join(", ");
+                          return (
+                            <tr
+                              key={ho.id}
+                              className="hover:bg-muted/30 transition-colors"
+                            >
+                              <td className="px-4 py-3">
+                                <div className="font-mono font-bold text-foreground">
+                                  #{tokenLabel}
+                                </div>
+                                <div className="font-mono text-[11px] text-muted-foreground">
+                                  {ho.order_number}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-foreground">
+                                  {ho.customer_name}
+                                </div>
+                                {ho.customer_email && (
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {ho.customer_email}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 max-w-[240px]">
+                                <p className="truncate text-foreground" title={itemSummary}>
+                                  {itemSummary || "—"}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3 font-mono font-bold text-foreground tabular-nums">
+                                {formatINR(ho.total_amount)}
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                                <div>
+                                  {new Date(ho.created_at).toLocaleDateString()}
+                                </div>
+                                <div className="text-[11px]">
+                                  {new Date(ho.created_at).toLocaleTimeString()}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-col items-start gap-1">
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                      ho.status === "COMPLETED"
+                                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                                        : "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
+                                    }`}
+                                  >
+                                    {ho.status}
+                                  </span>
+                                  {Boolean(ho.queue_archived) && (
+                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                      Removed from Queue
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="font-semibold text-foreground">
+                                  {ho.payment_method}
+                                </span>{" "}
+                                <span className="text-muted-foreground">
+                                  ({ho.payment_status})
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedHistoryOrder(ho)}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <div className="grid grid-cols-1 gap-3 md:hidden">
+                    {historyQuery.data!.orders.map((ho) => {
+                      const tokenLabel =
+                        ho.pickup_token ||
+                        (ho.token_number ? String(ho.token_number) : "") ||
+                        ho.order_number.split("-").pop() ||
+                        ho.order_number;
+                      return (
+                        <div
+                          key={ho.id}
+                          className="rounded-xl border border-border bg-card p-4 space-y-2.5 text-xs shadow-soft"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <span className="font-mono font-bold text-foreground">
+                                Token #{tokenLabel}
+                              </span>{" "}
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                ({ho.order_number})
+                              </span>
+                            </div>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                ho.status === "COMPLETED"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {ho.status}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="font-semibold text-foreground">
+                              {ho.customer_name}
+                            </span>
+                            <span className="font-mono font-bold text-foreground">
+                              {formatINR(ho.total_amount)}
+                            </span>
+                          </div>
+                          <p className="text-muted-foreground">
+                            {(ho.items ?? [])
+                              .map((it) => `${it.quantity}× ${it.item_name_snapshot}`)
+                              .join(", ")}
+                          </p>
+                          <div className="flex items-center justify-between pt-2 border-t border-border">
+                            <span className="text-[11px] text-muted-foreground">
+                              {new Date(ho.created_at).toLocaleString()} ·{" "}
+                              {ho.payment_method} ({ho.payment_status})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedHistoryOrder(ho)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 font-bold text-foreground"
+                            >
+                              <Eye className="h-3.5 w-3.5" /> View
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Pagination */}
+                  {(historyQuery.data?.pagination.totalPages ?? 1) > 1 && (
+                    <div className="flex items-center justify-between text-xs pt-2">
+                      <span className="text-muted-foreground">
+                        Page {historyQuery.data!.pagination.page} of{" "}
+                        {historyQuery.data!.pagination.totalPages}
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={historyPage <= 1}
+                          onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                          className="rounded-xl border border-border bg-card px-3 py-1.5 font-bold disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            historyPage >=
+                            (historyQuery.data?.pagination.totalPages ?? 1)
+                          }
+                          onClick={() => setHistoryPage((p) => p + 1)}
+                          className="rounded-xl border border-border bg-card px-3 py-1.5 font-bold disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* TAB 2: MENU MANAGEMENT                                            */}
           {/* ================================================================= */}
           {tab === "menu" && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-foreground">
+                    Menu ({filteredMenu.length})
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Manage categories, dishes, pricing, stock availability, and item images.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-sm border border-border bg-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-bold text-foreground">
                     Categories:
                   </span>
                   {categories.length === 0 ? (
-                    <span className="text-slate-400">No categories yet</span>
+                    <span className="text-muted-foreground">No categories yet</span>
                   ) : (
                     categories.map((c: { id: string; name: string }) => (
                       <span
@@ -1433,13 +2167,13 @@ export function ManagerPortal() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
-                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <input
                       type="search"
                       value={menuSearch}
                       onChange={(e) => setMenuSearch(e.target.value)}
                       placeholder="Filter dishes…"
-                      className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent pl-8 pr-3 text-xs"
+                      className="h-9 rounded-xl border border-input bg-transparent pl-8 pr-3 text-xs"
                     />
                   </div>
                   <form onSubmit={handleCreateCategory} className="flex gap-2">
@@ -1448,7 +2182,7 @@ export function ManagerPortal() {
                       value={catName}
                       onChange={(e) => setCatName(e.target.value)}
                       placeholder="New category name…"
-                      className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-xs"
+                      className="h-9 rounded-xl border border-input bg-transparent px-3 text-xs"
                     />
                     <button
                       type="submit"
@@ -1461,13 +2195,13 @@ export function ManagerPortal() {
               </div>
 
               {filteredMenu.length === 0 ? (
-                <div className="rounded-2xl border border-border bg-card p-14 text-center">
+                <div className="rounded-sm border border-border bg-card p-14 text-center">
                   <UtensilsCrossed className="mx-auto h-9 w-9 text-slate-300" />
                   <h3 className="mt-3 font-display text-sm font-bold text-foreground">
                     No dishes in menu catalogue
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Click “Add Dish to Menu” above to upload a food photo and publish a dish.
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Click “Add Dish to Menu” above to add and publish a dish.
                   </p>
                 </div>
               ) : (
@@ -1475,43 +2209,41 @@ export function ManagerPortal() {
                   {filteredMenu.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-col justify-between rounded-2xl border border-border bg-card overflow-hidden shadow-soft"
+                      className="flex flex-col justify-between rounded-sm border border-border bg-card overflow-hidden shadow-soft"
                     >
                       <div>
-                        {item.image_url ? (
-                          <img
-                            src={resolveMediaUrl(item.image_url) || item.image_url}
-                            alt={item.name}
-                            className="h-40 w-full object-cover border-b border-border"
-                          />
-                        ) : (
-                          <div className="flex h-32 w-full items-center justify-center bg-muted text-slate-400">
-                            <UtensilsCrossed className="h-7 w-7" />
-                          </div>
-                        )}
+                        <img
+                          src={resolveDishPhoto(
+                            item.image_url,
+                            item.name,
+                            item.category_name
+                          )}
+                          alt={item.name}
+                          className="h-40 w-full object-cover border-b border-border"
+                        />
                         <div className="p-4">
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-ops-600">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
                                 {item.dietary_type}{" "}
                                 {item.category_name
                                   ? `• ${item.category_name}`
                                   : ""}
                               </span>
-                              <h3 className="mt-0.5 font-display text-sm font-extrabold text-foreground">
+                              <h3 className="mt-0.5 font-display text-lg font-semibold text-foreground">
                                 {item.name}
                               </h3>
                             </div>
-                            <span className="font-display text-sm font-extrabold text-foreground">
+                            <span className="font-display text-sm font-semibold text-foreground">
                               {formatINR(item.price)}
                             </span>
                           </div>
                           {item.description && (
-                            <p className="mt-1 text-xs text-slate-500 line-clamp-2">
+                            <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
                               {item.description}
                             </p>
                           )}
-                          <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+                          <div className="mt-3 flex items-center justify-between text-[11px] text-muted-foreground">
                             <span>
                               Stock: <strong>{item.stock_quantity}</strong>
                             </span>
@@ -1592,40 +2324,40 @@ export function ManagerPortal() {
             <div className="space-y-6">
               {/* Smart Inventory KPI Strip */}
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Total Ingredients
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-2xl font-semibold text-foreground">
                     {inventoryQuery.data?.summary?.totalItems ??
                       inventoryItems.length}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Low-Stock Alerts
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-amber-600">
+                  <p className="mt-1 font-display text-2xl font-semibold text-amber-600">
                     {inventoryQuery.data?.summary?.lowStockCount ??
                       summary?.lowStockCount ??
                       0}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Out-of-Stock
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-red-600">
+                  <p className="mt-1 font-display text-2xl font-semibold text-red-600">
                     {inventoryQuery.data?.summary?.outOfStockCount ??
                       summary?.outOfStockCount ??
                       0}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Estimated Value
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-ops-600 dark:text-emerald-400">
+                  <p className="mt-1 font-display text-2xl font-semibold text-ops-600 dark:text-emerald-400">
                     {formatINR(
                       inventoryQuery.data?.summary?.totalInventoryValue ??
                         summary?.totalInventoryValue ??
@@ -1636,8 +2368,8 @@ export function ManagerPortal() {
               </div>
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft lg:col-span-4 space-y-4">
-                  <h2 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft lg:col-span-4 space-y-4">
+                  <h2 className="font-display text-sm font-semibold text-foreground">
                     Register Kitchen Ingredient
                   </h2>
                   <form
@@ -1656,7 +2388,7 @@ export function ManagerPortal() {
                           setInvForm({ ...invForm, itemName: e.target.value })
                         }
                         placeholder="e.g. Fresh Malabar Paneer"
-                        className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                        className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1672,7 +2404,7 @@ export function ManagerPortal() {
                           onChange={(e) =>
                             setInvForm({ ...invForm, quantity: e.target.value })
                           }
-                          className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                          className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                         />
                       </div>
                       <div>
@@ -1686,7 +2418,7 @@ export function ManagerPortal() {
                           onChange={(e) =>
                             setInvForm({ ...invForm, unit: e.target.value })
                           }
-                          className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                          className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                         />
                       </div>
                     </div>
@@ -1706,7 +2438,7 @@ export function ManagerPortal() {
                               minThreshold: e.target.value,
                             })
                           }
-                          className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                          className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                         />
                       </div>
                       <div>
@@ -1721,7 +2453,7 @@ export function ManagerPortal() {
                           onChange={(e) =>
                             setInvForm({ ...invForm, unitCost: e.target.value })
                           }
-                          className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                          className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                         />
                       </div>
                     </div>
@@ -1736,10 +2468,10 @@ export function ManagerPortal() {
                   {/* Quick Dish Recipe Assignment */}
                   {menuItems.length > 0 && inventoryItems.length > 0 && (
                     <div className="border-t border-border pt-4 space-y-2.5">
-                      <h3 className="font-display text-xs font-extrabold text-foreground">
+                      <h3 className="font-display text-xs font-semibold text-foreground">
                         Dish Recipe Auto-Deduction
                       </h3>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-muted-foreground">
                         Link ingredients to dishes so accepted orders deduct exact recipe stock automatically.
                       </p>
                       <div className="max-h-48 overflow-y-auto divide-y divide-border text-xs">
@@ -1774,19 +2506,19 @@ export function ManagerPortal() {
                 </div>
 
                 <div className="space-y-6 lg:col-span-8">
-                  <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+                  <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-display text-sm font-extrabold text-foreground">
+                      <h2 className="font-display text-sm font-semibold text-foreground">
                         Live Ingredient Stock ({inventoryItems.length})
                       </h2>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-muted-foreground">
                         Purchased: {summary?.purchasedQty ?? 0} • Consumed:{" "}
                         {summary?.consumedQty ?? 0} • Wastage & Expiry:{" "}
                         {summary?.wastageQty ?? 0}
                       </span>
                     </div>
                     {inventoryItems.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-slate-500">
+                      <p className="py-10 text-center text-xs text-muted-foreground">
                         No inventory items registered yet.
                       </p>
                     ) : (
@@ -1810,21 +2542,21 @@ export function ManagerPortal() {
                                 <span className="font-bold text-foreground">
                                   {inv.item_name}
                                 </span>
-                                <span className="ml-2 text-slate-400">
+                                <span className="ml-2 text-muted-foreground">
                                   (Min {inv.min_threshold} {inv.unit} •{" "}
                                   {formatINR(inv.unit_cost)}/{inv.unit})
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-sm font-extrabold text-foreground">
+                                <span className="font-mono text-sm font-semibold text-foreground">
                                   {inv.quantity} {inv.unit}
                                 </span>
                                 {Number(inv.quantity) <= 0 ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-extrabold text-red-700">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-semibold text-red-700">
                                     Out of Stock
                                   </span>
                                 ) : inv.isLowStock ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
                                     <AlertTriangle className="h-3 w-3" /> Low Stock
                                   </span>
                                 ) : null}
@@ -1839,7 +2571,7 @@ export function ManagerPortal() {
                                       unit: inv.unit,
                                     });
                                   }}
-                                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100"
+                                  className="rounded-lg border border-input bg-slate-50 dark:bg-slate-800 px-2.5 py-1 font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100"
                                 >
                                   Stock / Waste
                                 </button>
@@ -1854,7 +2586,7 @@ export function ManagerPortal() {
                                       unitCost: String(inv.unit_cost || 0),
                                     })
                                   }
-                                  className="rounded-lg p-1.5 text-slate-500 hover:bg-muted"
+                                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
                                   title="Edit Ingredient"
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
@@ -1876,8 +2608,8 @@ export function ManagerPortal() {
                   </div>
 
                   {inventoryMovements.length > 0 && (
-                    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                      <h3 className="font-display text-sm font-extrabold text-foreground">
+                    <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                      <h3 className="font-display text-sm font-semibold text-foreground">
                         Recent Stock Movement Audit Trail
                       </h3>
                       <div className="mt-3 divide-y divide-border text-xs">
@@ -1906,7 +2638,7 @@ export function ManagerPortal() {
                                   <span className="font-bold text-foreground">
                                     {m.item_name}
                                   </span>{" "}
-                                  <span className="text-slate-500">
+                                  <span className="text-muted-foreground">
                                     ({m.movement_type} • {m.reason})
                                   </span>
                                 </div>
@@ -1931,14 +2663,14 @@ export function ManagerPortal() {
           {tab === "analytics" && (
             <div className="space-y-6">
               {/* Filter & CSV Export Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-card p-4 shadow-soft">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-5 w-5 text-ops-600" />
                   <div>
-                    <h2 className="font-display text-sm font-extrabold text-foreground">
+                    <h2 className="font-display text-sm font-semibold text-foreground">
                       Establishment Sales, Operational & Inventory Intelligence
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Scoped strictly to {establishment?.name || "your assigned outlet"}
                     </p>
                   </div>
@@ -1959,7 +2691,7 @@ export function ManagerPortal() {
                         className={`h-8 rounded-lg px-2.5 font-bold capitalize ${
                           analyticsPeriod === p
                             ? "bg-ops-600 text-white"
-                            : "border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                            : "border border-input text-slate-600 dark:text-slate-300"
                         }`}
                       >
                         {p === "all" ? "All Time" : p}
@@ -1973,9 +2705,9 @@ export function ManagerPortal() {
                       setAnalyticsPeriod("custom");
                       setStartDate(e.target.value);
                     }}
-                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-9 rounded-xl border border-input bg-transparent px-3"
                   />
-                  <span className="text-slate-400">to</span>
+                  <span className="text-muted-foreground">to</span>
                   <input
                     type="date"
                     value={endDate}
@@ -1983,7 +2715,7 @@ export function ManagerPortal() {
                       setAnalyticsPeriod("custom");
                       setEndDate(e.target.value);
                     }}
-                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-9 rounded-xl border border-input bg-transparent px-3"
                   />
                   {(startDate || endDate || analyticsPeriod !== "all") && (
                     <button
@@ -1993,7 +2725,7 @@ export function ManagerPortal() {
                         setStartDate("");
                         setEndDate("");
                       }}
-                      className="rounded-xl border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 font-bold"
+                      className="rounded-xl border border-input px-2.5 py-1.5 font-bold"
                     >
                       Reset
                     </button>
@@ -2017,53 +2749,53 @@ export function ManagerPortal() {
 
               {/* Period Revenue Summary Cards */}
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Today’s Sales
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-lg font-semibold text-foreground">
                     {formatINR(summary?.todayRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     7-Day Sales
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-lg font-semibold text-foreground">
                     {formatINR(summary?.weeklyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Monthly Sales
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-ops-600">
+                  <p className="mt-1 font-display text-lg font-semibold text-ops-600">
                     {formatINR(summary?.monthlyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Est. Expenses (Stock + Waste)
                   </span>
-                  <p className="mt-1 font-display text-lg font-extrabold text-amber-600">
+                  <p className="mt-1 font-display text-lg font-semibold text-amber-600">
                     {summary?.hasCostData
                       ? formatINR(summary?.estimatedExpenses ?? 0)
                       : "No cost data"}
                   </p>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-muted-foreground">
                     {summary?.hasCostData
                       ? `Est. Profit: ${formatINR(summary?.estimatedGrossProfit ?? 0)}`
                       : "Add ingredient unit costs"}
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Ratings / Cancelled
                   </span>
-                  <p className="mt-1 flex items-center gap-1.5 font-display text-lg font-extrabold text-foreground">
+                  <p className="mt-1 flex items-center gap-1.5 font-display text-lg font-semibold text-foreground">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                     {Number(summary?.averageRating ?? 0).toFixed(1)}
-                    <span className="text-xs font-normal text-slate-400">
+                    <span className="text-xs font-normal text-muted-foreground">
                       ({summary?.totalReviews ?? 0})
                     </span>
                   </p>
@@ -2078,13 +2810,13 @@ export function ManagerPortal() {
 
               {/* Peak Ordering Hours & Wastage Cost Breakdown */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Peak Ordering Hours
                   </h3>
                   <div className="mt-4 h-56">
                     {(analyticsQuery.data?.peakHours ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No hourly order activity in selected window
                       </div>
                     ) : (
@@ -2101,9 +2833,9 @@ export function ManagerPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-display text-sm font-extrabold text-foreground">
+                    <h3 className="font-display text-sm font-semibold text-foreground">
                       Inventory Consumption & Wastage Report
                     </h3>
                     <span className="font-mono text-xs font-bold text-red-600">
@@ -2112,7 +2844,7 @@ export function ManagerPortal() {
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div className="rounded-xl border border-border bg-slate-50/70 dark:bg-slate-800/40 p-2.5">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold">
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">
                         Consumed
                       </span>
                       <p className="font-mono font-bold text-foreground">
@@ -2120,7 +2852,7 @@ export function ManagerPortal() {
                       </p>
                     </div>
                     <div className="rounded-xl border border-border bg-slate-50/70 dark:bg-slate-800/40 p-2.5">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold">
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">
                         Spoilage Waste
                       </span>
                       <p className="font-mono font-bold text-amber-600">
@@ -2128,7 +2860,7 @@ export function ManagerPortal() {
                       </p>
                     </div>
                     <div className="rounded-xl border border-border bg-slate-50/70 dark:bg-slate-800/40 p-2.5">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold">
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold">
                         Expired Stock
                       </span>
                       <p className="font-mono font-bold text-red-600">
@@ -2137,7 +2869,7 @@ export function ManagerPortal() {
                     </div>
                   </div>
                   {(analyticsQuery.data?.wastageBreakdown ?? []).length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-400">
+                    <p className="py-6 text-center text-xs text-muted-foreground">
                       No wastage or expiry movements recorded in this period.
                     </p>
                   ) : (
@@ -2159,7 +2891,7 @@ export function ManagerPortal() {
                               <strong className="text-foreground">
                                 {w.item_name}
                               </strong>{" "}
-                              <span className="text-slate-400">
+                              <span className="text-muted-foreground">
                                 ({w.movement_type})
                               </span>
                             </span>
@@ -2177,13 +2909,13 @@ export function ManagerPortal() {
 
               {/* Revenue Trend & Category Revenue Charts */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Daily Sales Revenue Trend
                   </h3>
                   <div className="mt-4 h-64">
                     {(analyticsQuery.data?.revenueTrend ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No revenue data in selected window
                       </div>
                     ) : (
@@ -2206,13 +2938,13 @@ export function ManagerPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Category-Wise Revenue & Peak Ordering Hours
                   </h3>
                   <div className="mt-4 h-64">
                     {(analyticsQuery.data?.categoryRevenue ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No category sales recorded yet
                       </div>
                     ) : (
@@ -2236,12 +2968,12 @@ export function ManagerPortal() {
 
               {/* Best & Lowest Selling Dishes + Inventory Reorder Recommendations */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Best-Selling Dishes
                   </h3>
                   {(analyticsQuery.data?.popularItems ?? []).length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-400">
+                    <p className="py-6 text-center text-xs text-muted-foreground">
                       No dish sales recorded yet.
                     </p>
                   ) : (
@@ -2272,13 +3004,13 @@ export function ManagerPortal() {
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Lowest-Selling Dishes
                   </h3>
                   {(analyticsQuery.data?.lowestSellingItems ?? []).length ===
                   0 ? (
-                    <p className="py-6 text-center text-xs text-slate-400">
+                    <p className="py-6 text-center text-xs text-muted-foreground">
                       No menu items available.
                     </p>
                   ) : (
@@ -2297,7 +3029,7 @@ export function ManagerPortal() {
                             <span className="font-bold text-foreground">
                               {p.name}
                             </span>
-                            <span className="font-mono text-slate-500">
+                            <span className="font-mono text-muted-foreground">
                               {p.total_sold} sold • {formatINR(p.total_revenue)}
                             </span>
                           </div>
@@ -2307,8 +3039,8 @@ export function ManagerPortal() {
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Reorder Recommendations & Crowd
                   </h3>
                   {(analyticsQuery.data?.reorderRecommendations ?? [])
@@ -2335,7 +3067,7 @@ export function ManagerPortal() {
                               <p className="font-bold text-foreground">
                                 {r.itemName}
                               </p>
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-muted-foreground">
                                 Have {r.currentQuantity} {r.unit} • Order +
                                 {r.recommendedOrderQty} {r.unit}
                               </p>
@@ -2363,7 +3095,7 @@ export function ManagerPortal() {
                         min={0}
                         value={crowdInput}
                         onChange={(e) => setCrowdInput(e.target.value)}
-                        className="h-9 w-24 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-xs font-bold"
+                        className="h-9 w-24 rounded-xl border border-input bg-transparent px-3 text-xs font-bold"
                       />
                       <button
                         type="button"
@@ -2385,40 +3117,40 @@ export function ManagerPortal() {
           {tab === "reviews" && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Outlet Rating
                   </span>
-                  <p className="mt-1 flex items-center gap-1.5 font-mono text-2xl font-extrabold text-foreground">
+                  <p className="mt-1 flex items-center gap-1.5 font-mono text-2xl font-semibold text-foreground">
                     <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
                     {(reviewsQuery.data?.summary.averageRating ?? 0).toFixed(1)}
-                    <span className="text-xs font-normal text-slate-400">/ 5</span>
+                    <span className="text-xs font-normal text-muted-foreground">/ 5</span>
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Visible Reviews
                   </span>
-                  <p className="mt-1 font-mono text-2xl font-extrabold text-foreground">
+                  <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
                     {reviewsQuery.data?.summary.totalReviews ?? 0}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
                     Awaiting Reply
                   </span>
-                  <p className="mt-1 font-mono text-2xl font-extrabold text-ops-600">
+                  <p className="mt-1 font-mono text-2xl font-semibold text-ops-600">
                     {reviewsQuery.data?.summary.pendingReplies ?? 0}
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-4">
-                <h2 className="font-display text-base font-extrabold text-foreground">
+              <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-4">
+                <h2 className="font-display text-base font-semibold text-foreground">
                   Customer Feedback & Official Responses
                 </h2>
                 {(reviewsQuery.data?.reviews ?? []).length === 0 ? (
-                  <p className="py-8 text-center text-xs text-slate-400">
+                  <p className="py-8 text-center text-xs text-muted-foreground">
                     No customer reviews received for this outlet yet.
                   </p>
                 ) : (
@@ -2439,7 +3171,7 @@ export function ManagerPortal() {
                                 : rev.menu_item_name || "Menu Item"}
                             </span>
                             {rev.order_number && (
-                              <span className="font-mono text-[11px] text-slate-400">
+                              <span className="font-mono text-[11px] text-muted-foreground">
                                 {rev.order_number}
                               </span>
                             )}
@@ -2476,7 +3208,7 @@ export function ManagerPortal() {
                               }))
                             }
                             placeholder="Write an official manager response…"
-                            className="h-9 flex-1 min-w-[200px] rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-3 text-xs"
+                            className="h-9 flex-1 min-w-[200px] rounded-xl border border-input bg-card px-3 text-xs"
                           />
                           <button
                             type="button"
@@ -2499,8 +3231,8 @@ export function ManagerPortal() {
           {/* TAB 5: OUTLET OPERATING SETTINGS                                  */}
           {/* ================================================================= */}
           {tab === "settings" && (
-            <div className="max-w-xl rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+            <div className="max-w-xl rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Outlet Operating Hours & Profile
               </h2>
               <form
@@ -2521,7 +3253,7 @@ export function ManagerPortal() {
                           openingTime: e.target.value,
                         })
                       }
-                      className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                      className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                     />
                   </div>
                   <div>
@@ -2537,7 +3269,7 @@ export function ManagerPortal() {
                           closingTime: e.target.value,
                         })
                       }
-                      className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                      className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                     />
                   </div>
                 </div>
@@ -2554,7 +3286,7 @@ export function ManagerPortal() {
                         description: e.target.value,
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2568,7 +3300,7 @@ export function ManagerPortal() {
                         contactPhone: e.target.value,
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <button
@@ -2587,7 +3319,7 @@ export function ManagerPortal() {
       {menuModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl">
-            <h2 className="font-display text-base font-extrabold text-foreground">
+            <h2 className="font-display text-base font-semibold text-foreground">
               {editingItem ? `Edit Dish — ${editingItem.name}` : "Add New Dish"}
             </h2>
             <form
@@ -2604,7 +3336,7 @@ export function ManagerPortal() {
                     setMenuForm({ ...menuForm, name: e.target.value })
                   }
                   placeholder="Paneer Tikka Sourdough Panini"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
 
@@ -2618,7 +3350,7 @@ export function ManagerPortal() {
                     onChange={(e) =>
                       setMenuForm({ ...menuForm, price: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2633,7 +3365,7 @@ export function ManagerPortal() {
                         stockQuantity: e.target.value,
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2648,7 +3380,7 @@ export function ManagerPortal() {
                         preparationTime: e.target.value,
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
               </div>
@@ -2661,7 +3393,7 @@ export function ManagerPortal() {
                     onChange={(e) =>
                       setMenuForm({ ...menuForm, categoryId: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-10 w-full rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="">General</option>
                     {categories.map((c: { id: string; name: string }) => (
@@ -2682,7 +3414,7 @@ export function ManagerPortal() {
                           .value as MenuItemRecord["dietary_type"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-10 w-full rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="VEG">VEG</option>
                     <option value="NON_VEG">NON_VEG</option>
@@ -2701,18 +3433,18 @@ export function ManagerPortal() {
                     setMenuForm({ ...menuForm, description: e.target.value })
                   }
                   placeholder="Char-grilled cottage cheese with mint chutney"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block font-bold">
-                  Food Photograph (Persistent Upload or URL)
+                  Dish Image (Upload or URL)
                 </label>
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 font-bold hover:bg-slate-100">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-input bg-slate-50 dark:bg-slate-800 px-3 py-2.5 font-bold hover:bg-slate-100">
                     <Upload className="h-3.5 w-3.5 text-ops-600" />
-                    {uploadingImage ? "Uploading…" : "Upload Photo"}
+                    {uploadingImage ? "Uploading…" : "Upload Image"}
                     <input
                       type="file"
                       accept="image/*"
@@ -2727,7 +3459,7 @@ export function ManagerPortal() {
                       setMenuForm({ ...menuForm, imageUrl: e.target.value })
                     }
                     placeholder="Or paste image URL…"
-                    className="h-10 flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 flex-1 rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
               </div>
@@ -2736,7 +3468,7 @@ export function ManagerPortal() {
                 <button
                   type="button"
                   onClick={() => setMenuModalOpen(false)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                  className="rounded-xl border border-input px-4 py-2 font-bold"
                 >
                   Cancel
                 </button>
@@ -2756,7 +3488,7 @@ export function ManagerPortal() {
       {movementTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-2xl space-y-4">
-            <h3 className="font-display text-base font-extrabold text-foreground">
+            <h3 className="font-display text-base font-semibold text-foreground">
               Update Stock — {movementTarget.name}
             </h3>
             <form onSubmit={handleRecordMovement} className="space-y-3 text-xs">
@@ -2775,7 +3507,7 @@ export function ManagerPortal() {
                         | "ADJUSTMENT"
                     )
                   }
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-card px-3"
                 >
                   <option value="PURCHASE">PURCHASE (New Supply +)</option>
                   <option value="RESTOCK">RESTOCK (Replenish +)</option>
@@ -2793,7 +3525,7 @@ export function ManagerPortal() {
                     onChange={(e) =>
                       setMovementDirection(e.target.value as "ADD" | "DEDUCT")
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-card px-3"
                   >
                     <option value="ADD">Add Stock (+)</option>
                     <option value="DEDUCT">Deduct Stock (-)</option>
@@ -2811,7 +3543,7 @@ export function ManagerPortal() {
                   min={0.01}
                   value={movementQty}
                   onChange={(e) => setMovementQty(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
               <div>
@@ -2826,14 +3558,14 @@ export function ManagerPortal() {
                   value={movementReason}
                   onChange={(e) => setMovementReason(e.target.value)}
                   placeholder="Morning supplier delivery / Audit reason"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setMovementTarget(null)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                  className="rounded-xl border border-input px-4 py-2 font-bold"
                 >
                   Cancel
                 </button>
@@ -2853,7 +3585,7 @@ export function ManagerPortal() {
       {editingInv && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-2xl space-y-4">
-            <h3 className="font-display text-base font-extrabold text-foreground">
+            <h3 className="font-display text-base font-semibold text-foreground">
               Edit Ingredient
             </h3>
             <form
@@ -2869,7 +3601,7 @@ export function ManagerPortal() {
                   onChange={(e) =>
                     setEditingInv({ ...editingInv, itemName: e.target.value })
                   }
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -2882,7 +3614,7 @@ export function ManagerPortal() {
                     onChange={(e) =>
                       setEditingInv({ ...editingInv, unit: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2898,7 +3630,7 @@ export function ManagerPortal() {
                         minThreshold: e.target.value,
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2911,7 +3643,7 @@ export function ManagerPortal() {
                     onChange={(e) =>
                       setEditingInv({ ...editingInv, unitCost: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
               </div>
@@ -2919,7 +3651,7 @@ export function ManagerPortal() {
                 <button
                   type="button"
                   onClick={() => setEditingInv(null)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                  className="rounded-xl border border-input px-4 py-2 font-bold"
                 >
                   Cancel
                 </button>
@@ -2941,17 +3673,17 @@ export function ManagerPortal() {
           <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-base font-extrabold text-foreground">
+                <h3 className="font-display text-base font-semibold text-foreground">
                   Recipe — {recipeTargetItem.name}
                 </h3>
-                <p className="text-slate-500">
+                <p className="text-muted-foreground">
                   Quantities required per 1 unit ordered
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRecipeTargetItem(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-muted"
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2968,7 +3700,7 @@ export function ManagerPortal() {
                         )
                       )
                     }
-                    className="h-10 flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-10 flex-1 rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="">Select ingredient…</option>
                     {inventoryItems.map(
@@ -2993,7 +3725,7 @@ export function ManagerPortal() {
                         )
                       )
                     }
-                    className="h-10 w-24 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 font-mono"
+                    className="h-10 w-24 rounded-xl border border-input bg-transparent px-2.5 font-mono"
                     placeholder="Qty"
                   />
                   <button
@@ -3026,7 +3758,7 @@ export function ManagerPortal() {
                 <button
                   type="button"
                   onClick={() => setRecipeTargetItem(null)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                  className="rounded-xl border border-input px-4 py-2 font-bold"
                 >
                   Cancel
                 </button>
@@ -3046,10 +3778,10 @@ export function ManagerPortal() {
       {rejectOrderId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-2xl space-y-3 text-xs">
-            <h2 className="font-display text-base font-extrabold text-red-600">
+            <h2 className="font-display text-base font-semibold text-red-600">
               Reject Order — Specify Reason
             </h2>
-            <p className="text-slate-500">
+            <p className="text-muted-foreground">
               If paid via Wallet, the customer will be automatically refunded.
             </p>
             <input
@@ -3057,13 +3789,13 @@ export function ManagerPortal() {
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
               placeholder="e.g., Ingredient out of stock / Kitchen closing"
-              className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+              className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
             />
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setRejectOrderId(null)}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                className="rounded-xl border border-input px-4 py-2 font-bold"
               >
                 Cancel
               </button>
@@ -3088,40 +3820,40 @@ export function ManagerPortal() {
       {/* MODAL: TRANSACTION DETAILS */}
       {txModalOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+          <div className="w-full max-w-md rounded-sm border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Payment Transaction Details
               </h2>
               <button
                 type="button"
                 onClick={() => setTxModalOrder(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-muted"
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="rounded-xl border border-border bg-muted/50 p-4 space-y-2">
               <div className="flex justify-between">
-                <span className="text-slate-500">Order #</span>
+                <span className="text-muted-foreground">Order #</span>
                 <span className="font-mono font-bold text-foreground">
                   {txModalOrder.order_number}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Customer</span>
+                <span className="text-muted-foreground">Customer</span>
                 <span className="font-bold text-foreground">
                   {txModalOrder.customer_name}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Amount</span>
-                <span className="font-extrabold text-foreground">
+                <span className="text-muted-foreground">Amount</span>
+                <span className="font-semibold text-foreground">
                   {formatINR(txModalOrder.total_amount)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Method / Channel</span>
+                <span className="text-muted-foreground">Method / Channel</span>
                 <span className="font-bold text-foreground">
                   {txModalOrder.payment_method}
                   {txModalOrder.payment_channel
@@ -3130,7 +3862,7 @@ export function ManagerPortal() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Payment Status</span>
+                <span className="text-muted-foreground">Payment Status</span>
                 <span className="font-bold text-foreground">
                   {txModalOrder.payment_status}
                   {txModalOrder.payment_gateway_status
@@ -3140,7 +3872,7 @@ export function ManagerPortal() {
               </div>
               {txModalOrder.transaction_ref && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Internal Ref</span>
+                  <span className="text-muted-foreground">Internal Ref</span>
                   <span className="font-mono font-bold text-foreground truncate">
                     {txModalOrder.transaction_ref}
                   </span>
@@ -3148,7 +3880,7 @@ export function ManagerPortal() {
               )}
               {txModalOrder.gateway_order_id && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Razorpay Order ID</span>
+                  <span className="text-muted-foreground">Gateway Order ID</span>
                   <span className="font-mono font-bold text-foreground truncate">
                     {txModalOrder.gateway_order_id}
                   </span>
@@ -3156,7 +3888,7 @@ export function ManagerPortal() {
               )}
               {txModalOrder.gateway_payment_id && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Razorpay Payment ID</span>
+                  <span className="text-muted-foreground">Gateway Payment ID</span>
                   <span className="font-mono font-bold text-foreground truncate">
                     {txModalOrder.gateway_payment_id}
                   </span>
@@ -3164,14 +3896,14 @@ export function ManagerPortal() {
               )}
               {txModalOrder.refund_id && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Refund ID</span>
+                  <span className="text-muted-foreground">Refund ID</span>
                   <span className="font-mono font-bold text-foreground truncate">
                     {txModalOrder.refund_id}
                   </span>
                 </div>
               )}
               <div className="flex justify-between">
-                <span className="text-slate-500">Paid At</span>
+                <span className="text-muted-foreground">Paid At</span>
                 <span className="text-foreground">
                   {txModalOrder.paid_at
                     ? new Date(txModalOrder.paid_at).toLocaleString()
@@ -3187,6 +3919,214 @@ export function ManagerPortal() {
             <button
               type="button"
               onClick={() => setTxModalOrder(null)}
+              className="h-10 w-full rounded-xl border border-border font-bold text-foreground hover:bg-muted"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIRM REMOVE COMPLETED ORDER FROM LIVE QUEUE */}
+      {archiveTargetOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-foreground">
+                Remove from Live Order Queue?
+              </h2>
+              <button
+                type="button"
+                onClick={() => setArchiveTargetOrder(null)}
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-muted-foreground leading-relaxed">
+              Remove completed order{" "}
+              <strong className="font-mono text-foreground">
+                #{archiveTargetOrder.pickup_token || archiveTargetOrder.order_number}
+              </strong>{" "}
+              ({archiveTargetOrder.order_number}) from the Live Order Queue?
+              This order will stay saved permanently in{" "}
+              <strong className="text-foreground">Order History</strong>,
+              customer order tracking, and sales analytics.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={Boolean(archivingOrderId)}
+                onClick={() => setArchiveTargetOrder(null)}
+                className="rounded-xl border border-input px-4 py-2 font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(archivingOrderId)}
+                onClick={() => handleArchiveCompletedOrder(archiveTargetOrder.id)}
+                className="rounded-xl bg-[#173E32] px-4 py-2 font-bold text-[#F8F7F1] hover:opacity-90 disabled:opacity-50"
+              >
+                {archivingOrderId === archiveTargetOrder.id
+                  ? "Removing…"
+                  : "Confirm Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: HISTORICAL ORDER FULL DETAILS */}
+      {selectedHistoryOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-sm border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-foreground">
+                  Order #{selectedHistoryOrder.pickup_token || selectedHistoryOrder.order_number}
+                </h2>
+                <p className="font-mono text-[11px] text-muted-foreground">
+                  {selectedHistoryOrder.order_number}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedHistoryOrder(null)}
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                aria-label="Close order details"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/35 p-4">
+              <div>
+                <span className="text-[11px] text-muted-foreground">Customer</span>
+                <p className="font-bold text-foreground">
+                  {selectedHistoryOrder.customer_name}
+                </p>
+                {selectedHistoryOrder.customer_email && (
+                  <p className="text-[11px] text-muted-foreground break-all">
+                    {selectedHistoryOrder.customer_email}
+                  </p>
+                )}
+                {selectedHistoryOrder.customer_phone && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {selectedHistoryOrder.customer_phone}
+                  </p>
+                )}
+              </div>
+              <div className="text-right space-y-1">
+                <div>
+                  <span className="text-[11px] text-muted-foreground">Final Status</span>
+                  <div>
+                    <span
+                      className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        selectedHistoryOrder.status === "COMPLETED"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      {selectedHistoryOrder.status}
+                    </span>
+                  </div>
+                </div>
+                {Boolean(selectedHistoryOrder.queue_archived) && (
+                  <span className="inline-block rounded bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                    Removed from Live Queue
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="font-bold uppercase tracking-wider text-[11px] text-muted-foreground">
+                Ordered Items
+              </h3>
+              <div className="divide-y divide-border rounded-xl border border-border bg-background p-3">
+                {(selectedHistoryOrder.items ?? []).map((it) => (
+                  <div key={it.id} className="flex justify-between py-1.5">
+                    <span className="font-medium text-foreground">
+                      {it.quantity} × {it.item_name_snapshot}
+                    </span>
+                    <span className="font-mono font-bold text-foreground">
+                      {formatINR(it.line_total)}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex justify-between pt-2 font-bold text-sm text-foreground">
+                  <span>Total Amount</span>
+                  <span className="font-mono">
+                    {formatINR(selectedHistoryOrder.total_amount)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-muted/35 p-4 space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Ordered At</span>
+                <span className="text-foreground">
+                  {new Date(selectedHistoryOrder.created_at).toLocaleString()}
+                </span>
+              </div>
+              {selectedHistoryOrder.completed_at && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Completed At</span>
+                  <span className="text-foreground">
+                    {new Date(selectedHistoryOrder.completed_at).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {selectedHistoryOrder.cancelled_at && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Cancelled / Rejected At</span>
+                  <span className="text-foreground">
+                    {new Date(selectedHistoryOrder.cancelled_at).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {selectedHistoryOrder.queue_archived_at && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Removed from Queue At</span>
+                  <span className="text-foreground">
+                    {new Date(selectedHistoryOrder.queue_archived_at).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Payment</span>
+                <span className="font-bold text-foreground">
+                  {selectedHistoryOrder.payment_method} ({selectedHistoryOrder.payment_status})
+                </span>
+              </div>
+              {selectedHistoryOrder.transaction_ref && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Transaction Ref</span>
+                  <span className="font-mono font-bold text-foreground truncate">
+                    {selectedHistoryOrder.transaction_ref}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {selectedHistoryOrder.special_instructions && (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                <strong>Special Instructions:</strong>{" "}
+                {selectedHistoryOrder.special_instructions}
+              </p>
+            )}
+            {selectedHistoryOrder.rejection_reason && (
+              <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+                <strong>Cancellation / Rejection Reason:</strong>{" "}
+                {selectedHistoryOrder.rejection_reason}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSelectedHistoryOrder(null)}
               className="h-10 w-full rounded-xl border border-border font-bold text-foreground hover:bg-muted"
             >
               Close

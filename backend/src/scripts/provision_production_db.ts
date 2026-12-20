@@ -1,9 +1,9 @@
 /**
- * CampusBite — Production Cloud Database Provisioning & Migration Utility
+ * Campteen — Production Cloud Database Provisioning & Migration Utility
  *
- * Safely provisions the dedicated `campusbite_v2` database on a MySQL / TiDB Cloud
- * cluster over TLSv1.2, applies `001_initial_schema.sql`, and bootstraps the
- * platform administrator without touching CampusBite V1's database.
+ * Safely provisions the dedicated `campusbite_v2` (or configured V2_DB_NAME) database
+ * on a MySQL / TiDB Cloud cluster over TLSv1.2, applies schema & index migrations,
+ * and bootstraps the platform administrator without touching CampusBite V1's database.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -43,7 +43,9 @@ async function main() {
   const port = Number(parsedUrl.port || 4000);
   const user = decodeURIComponent(parsedUrl.username);
   const password = decodeURIComponent(parsedUrl.password);
-  const targetDb = "campusbite_v2";
+  const targetDb =
+    parsedUrl.pathname.replace(/^\//, "") ||
+    (process.env.V2_DB_NAME || "campusbite_v2").trim();
 
   console.log(`🔒 Connecting to MySQL / TiDB Cloud (${host}:${port}) over TLSv1.2...`);
 
@@ -70,17 +72,20 @@ async function main() {
     multipleStatements: true,
   });
 
-  const migrationPath = path.resolve(
+  const migrationsDir = path.resolve(
     __dirname,
     "..",
     "..",
     "..",
     "database",
-    "migrations",
-    "001_initial_schema.sql"
+    "migrations"
   );
-  const sql = fs.readFileSync(migrationPath, "utf8");
-  await v2Conn.query(sql);
+  for (const file of ["001_initial_schema.sql", "002_six_features_upgrade.sql"]) {
+    const p = path.join(migrationsDir, file);
+    if (fs.existsSync(p)) {
+      await v2Conn.query(fs.readFileSync(p, "utf8"));
+    }
+  }
 
   const alterMigrations = [
     "ALTER TABLE otp_verifications ADD COLUMN user_id CHAR(36) NULL AFTER id",
@@ -102,9 +107,9 @@ async function main() {
     }
   }
 
-  // Bootstrap administrator in production campusbite_v2
+  // Bootstrap administrator in production Campteen database
   const adminEmail =
-    process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() || "admin@campusbite-v2.com";
+    process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() || "admin@campteen.com";
   const adminPassword =
     process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim() || "AdminV2@2026!";
   const adminName =

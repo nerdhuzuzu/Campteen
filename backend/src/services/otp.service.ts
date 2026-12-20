@@ -23,7 +23,7 @@ export const SMS_OTP_ENABLED = false;
  * Structured logger that strictly redacts any sensitive credentials or OTP codes.
  */
 export const otpLogger = pino({
-  name: "campusbite-v2-otp-engine",
+  name: "campteen-otp-engine",
   level: process.env.LOG_LEVEL || "info",
   redact: {
     paths: [
@@ -135,19 +135,20 @@ export function buildCampteenOtpEmailHtml(params: {
   const actionLabel =
     params.purpose === "RESET_PASSWORD"
       ? "reset your Campteen password"
-      : "verify your email and complete your Campteen registration";
+      : "verify your email address and finish creating your Campteen account";
 
   const text = [
-    "Campteen — Centralized Campus Dining & Food Ordering Platform",
+    "Campteen — Campus Dining",
     "",
-    `Welcome to Campteen! Use the 6-digit verification code below to ${actionLabel}:`,
+    `Hi,`,
+    "",
+    `Use this 6-digit code to ${actionLabel}:`,
     "",
     `VERIFICATION CODE: ${params.otpCode}`,
     "",
-    `This code expires in ${OTP_EXPIRY_MINUTES} minutes and can only be used once.`,
+    `This code expires in ${OTP_EXPIRY_MINUTES} minutes and works once.`,
     "",
-    "SECURITY WARNING: Never share this code with anyone. Campteen staff will never ask for your OTP.",
-    "If you did not request this code, please ignore this email or contact support@campteen.com.",
+    "Please do not share this code with anyone. If you did not request it, you can safely ignore this message or reply to campteen.zeal@gmail.com.",
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -157,59 +158,40 @@ export function buildCampteenOtpEmailHtml(params: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${subject}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:32px 16px;">
+<body style="margin:0;padding:0;background-color:#F8F7F1;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#171A17;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F8F7F1;padding:28px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;box-shadow:0 4px 20px rgba(15,23,42,0.05);">
-          <!-- Brand Header -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#ffffff;border:1px solid #E5E2D8;border-radius:10px;overflow:hidden;">
           <tr>
-            <td style="background:linear-gradient(135deg,#15294a 0%,#1e3a5f 60%,#0f172a 100%);padding:24px 32px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td>
-                    <span style="display:inline-block;background-color:#f97316;color:#ffffff;font-weight:800;font-size:13px;padding:5px 10px;border-radius:8px;letter-spacing:0.5px;">CAMPTEEN</span>
-                    <h1 style="margin:12px 0 0 0;color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.3px;">Email Verification Code</h1>
-                  </td>
-                </tr>
-              </table>
+            <td style="border-bottom:1px solid #E5E2D8;padding:20px 28px;background-color:#ffffff;">
+              <span style="font-size:16px;font-weight:700;letter-spacing:0.06em;color:#173E32;">CAMPTEEN</span>
+              <span style="display:block;margin-top:4px;font-size:12px;color:#686A62;">Campus Dining Verification</span>
             </td>
           </tr>
-          <!-- Main Body -->
           <tr>
-            <td style="padding:32px;">
-              <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#334155;">
-                Hello,
+            <td style="padding:28px;">
+              <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#171A17;">
+                Hi,
               </p>
-              <p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#334155;">
-                Welcome to <strong>Campteen</strong>! Use the six-digit verification code below to ${actionLabel}:
+              <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#171A17;">
+                Use this one-time code to ${actionLabel}:
               </p>
-              <!-- OTP Display Box -->
-              <div style="background-color:#fff7ed;border:2px dashed #fdba74;border-radius:12px;padding:20px;text-align:center;margin:0 0 24px 0;">
-                <span style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#c2410c;margin-bottom:6px;">One-Time Verification Code</span>
-                <span style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:800;letter-spacing:8px;color:#0f172a;">${params.otpCode}</span>
+              <div style="background-color:#F1F0E8;border:1px solid #E5E2D8;border-radius:8px;padding:16px;text-align:center;margin:0 0 20px 0;">
+                <span style="font-family:'Courier New',Courier,monospace;font-size:28px;font-weight:700;letter-spacing:6px;color:#173E32;">${params.otpCode}</span>
               </div>
-              <!-- Expiry Info -->
-              <p style="margin:0 0 16px 0;font-size:13px;line-height:1.5;color:#475569;">
-                ⏱ <strong>Expiration:</strong> This code is valid for <strong>${OTP_EXPIRY_MINUTES} minutes</strong> and can only be used once.
+              <p style="margin:0 0 14px 0;font-size:13px;line-height:1.5;color:#686A62;">
+                This code expires in ${OTP_EXPIRY_MINUTES} minutes and can only be used once.
               </p>
-              <!-- Security Warning -->
-              <div style="background-color:#f8fafc;border-left:4px solid #1e3a5f;padding:12px 16px;border-radius:6px;margin:0 0 24px 0;">
-                <p style="margin:0;font-size:12px;line-height:1.5;color:#475569;">
-                  🔒 <strong>Security Notice:</strong> Never share this verification code with anyone. Campteen administrators or restaurant staff will never ask you for your OTP.
-                </p>
-              </div>
-              <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
-                Requested for: <strong style="color:#0f172a;">${params.recipientEmail}</strong><br />
-                Need assistance? Contact Campteen Support at <a href="mailto:support@campteen.com" style="color:#ea580c;text-decoration:none;font-weight:600;">support@campteen.com</a>.
+              <p style="margin:0;font-size:12px;line-height:1.5;color:#686A62;">
+                Sent for ${params.recipientEmail}. If you did not request this, simply ignore this email or contact <a href="mailto:campteen.zeal@gmail.com" style="color:#173E32;text-decoration:underline;">campteen.zeal@gmail.com</a>.
               </p>
             </td>
           </tr>
-          <!-- Footer -->
           <tr>
-            <td style="background-color:#f1f5f9;padding:16px 32px;text-align:center;border-top:1px solid #e2e8f0;">
-              <p style="margin:0;font-size:11px;color:#64748b;">
-                © ${new Date().getFullYear()} Campteen • Smart Campus Dining & Canteen Operations
+            <td style="background-color:#F8F7F1;padding:14px 28px;border-top:1px solid #E5E2D8;">
+              <p style="margin:0;font-size:11px;color:#686A62;">
+                Campteen · Campus Dining Platform
               </p>
             </td>
           </tr>
@@ -350,9 +332,9 @@ async function sendEmailThroughProvider(params: {
 }> {
   const host = (process.env.SMTP_HOST || "smtp.gmail.com").trim();
   const port = Number(process.env.SMTP_PORT || 587);
-  const user = (process.env.SMTP_USER || "").trim();
+  const user = (process.env.SMTP_USER || "campteen.zeal@gmail.com").trim();
   const pass = (process.env.SMTP_PASS || "").trim();
-  const from = (process.env.SMTP_FROM || user || "no-reply@campteen.com").trim();
+  const from = (process.env.SMTP_FROM || `Campteen <${user}>`).trim();
 
   if (!customNodemailerTransport && (!host || !user || !pass)) {
     lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
@@ -360,11 +342,11 @@ async function sendEmailThroughProvider(params: {
     lastSmtpDiagnostics.lastFailureCategory = "MISSING_SMTP_CREDENTIALS";
     throw new OtpDeliveryError({
       message:
-        "Gmail SMTP is not configured on the backend server. Please configure SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER, and SMTP_PASS (16-character Google App Password) in backend .env.",
+        "Gmail SMTP is not configured on the backend server. Please configure SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=campteen.zeal@gmail.com, and SMTP_PASS (16-character Google App Password) in backend .env.",
       statusCode: 503,
       failureCategory: "MISSING_SMTP_CREDENTIALS",
       setupGuidance:
-        "Set SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=your-email@gmail.com, SMTP_PASS=your-16-char-google-app-password in campusbite-v2/backend/.env",
+        "Set SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=campteen.zeal@gmail.com, SMTP_PASS=your-16-char-google-app-password in backend/.env",
     });
   }
 
@@ -440,6 +422,7 @@ async function sendEmailThroughProvider(params: {
   try {
     const info = await transporter.sendMail({
       from,
+      replyTo: user,
       to: params.recipientEmail,
       subject: template.subject,
       text: template.text,

@@ -1,5 +1,5 @@
 /**
- * CampusBite V2 — Secure Environment-Driven Administrator Bootstrap
+ * Campteen — Secure Environment-Driven Administrator Bootstrap
  *
  * Rules:
  * - Never seeds demo establishments (No Canteen 1, Canteen 2, Cafe 1, Cafe 2, Dabeli Stall).
@@ -27,7 +27,7 @@ async function main() {
 
   if (!email || !password) {
     console.error(
-      "❌ Missing ADMIN_BOOTSTRAP_EMAIL or ADMIN_BOOTSTRAP_PASSWORD in campusbite-v2/backend/.env"
+      "❌ Missing ADMIN_BOOTSTRAP_EMAIL or ADMIN_BOOTSTRAP_PASSWORD in backend/.env"
     );
     process.exit(1);
   }

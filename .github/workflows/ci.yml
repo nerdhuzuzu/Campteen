@@ -1,0 +1,96 @@
+name: Campteen CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-and-migrations:
+    name: Backend Build, SQL Migrations & Vitest Suite
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: campusbite_v2
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      PORT: 5002
+      V2_DB_HOST: 127.0.0.1
+      V2_DB_PORT: 3306
+      V2_DB_USER: root
+      V2_DB_PASSWORD: ci_root_password
+      V2_DB_NAME: campusbite_v2
+      V2_DB_SSL: "false"
+      V2_JWT_SECRET: ci-campteen-test-jwt-secret-key-2026
+      ADMIN_BOOTSTRAP_EMAIL: admin@campteen-ci.test
+      ADMIN_BOOTSTRAP_PASSWORD: CiAdminPassword@2026!
+      ADMIN_BOOTSTRAP_NAME: CI Platform Admin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Validate base SQL migrations against MySQL 8.0
+        run: |
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campusbite_v2 < database/migrations/001_initial_schema.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campusbite_v2 < database/migrations/002_six_features_upgrade.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campusbite_v2 < database/migrations/004_ai_assistant_and_cart.sql
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run full backend build, schema/index migrations, bootstrap, and Vitest tests
+        working-directory: backend
+        run: |
+          npm run build
+          npm run migrate
+          npm run bootstrap:admin
+          npm test
+
+  frontend-build:
+    name: Frontend TypeScript & Vite Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies & build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  docker-and-compose:
+    name: Validate Dockerfile & Docker Compose Config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config -q
+
+      - name: Build multi-stage backend Docker image
+        run: docker build --file Dockerfile --tag campteen-backend:ci .

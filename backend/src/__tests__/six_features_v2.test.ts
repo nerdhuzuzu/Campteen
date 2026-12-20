@@ -687,7 +687,7 @@ describe("Campteen (CampusBite V2) — Six Major Features Integration Suite", ()
       .set("Authorization", `Bearer ${managerToken}`);
     expect(mgrAna.status).toBe(200);
     const mSum = mgrAna.body.data.summary;
-    // Order #1 (COMPLETED, Rs 100 + 5% GST = 105) + Order #3 (PLACED, 105) -> 210 revenue (Order #2 was CANCELLED)
+    // Order #1 (COMPLETED, Rs 100) + Order #3 (PLACED, Rs 100) -> 200 revenue (Order #2 was CANCELLED)
     expect(Number(mSum.todayOrders)).toBe(3);
     expect(Number(mSum.cancelledOrders)).toBe(1);
     expect(Number(mSum.completedOrders)).toBe(1);

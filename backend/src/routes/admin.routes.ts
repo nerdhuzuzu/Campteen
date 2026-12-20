@@ -130,19 +130,31 @@ router.get("/overview", async (req: Request, res: Response) => {
      ) t`
   );
 
-  // Establishment Performance Comparison
+  // Establishment Performance Comparison (pre-aggregated to avoid menu_items x orders Cartesian fan-out)
   const establishmentPerformance = await queryRows<RowDataPacket[]>(
     `SELECT
        c.id, c.name, c.type, c.status, c.is_deleted, c.location, c.crowd_level, c.crowd_count,
-       COUNT(DISTINCT CASE WHEN mi.is_deleted = 0 THEN mi.id END) AS menuItemCount,
-       COUNT(DISTINCT o.id) AS totalOrders,
-       COALESCE(SUM(CASE WHEN o.status NOT IN ('REJECTED', 'CANCELLED') THEN o.total_amount ELSE 0 END), 0) AS revenue,
-       COALESCE(AVG(CASE WHEN o.status NOT IN ('REJECTED', 'CANCELLED') THEN o.total_amount END), 0) AS avgOrderValue,
-       COALESCE(AVG(mi.avg_rating), 0) AS avgRating
+       COALESCE(mi_agg.menuItemCount, 0) AS menuItemCount,
+       COALESCE(o_agg.totalOrders, 0) AS totalOrders,
+       COALESCE(o_agg.revenue, 0) AS revenue,
+       COALESCE(o_agg.avgOrderValue, 0) AS avgOrderValue,
+       COALESCE(mi_agg.avgRating, 0) AS avgRating
      FROM canteens c
-     LEFT JOIN menu_items mi ON mi.canteen_id = c.id
-     LEFT JOIN orders o ON o.canteen_id = c.id
-     GROUP BY c.id
+     LEFT JOIN (
+       SELECT canteen_id,
+              COUNT(CASE WHEN is_deleted = 0 THEN 1 END) AS menuItemCount,
+              COALESCE(AVG(CASE WHEN is_deleted = 0 THEN avg_rating END), 0) AS avgRating
+       FROM menu_items
+       GROUP BY canteen_id
+     ) mi_agg ON mi_agg.canteen_id = c.id
+     LEFT JOIN (
+       SELECT canteen_id,
+              COUNT(*) AS totalOrders,
+              COALESCE(SUM(CASE WHEN status NOT IN ('REJECTED', 'CANCELLED') THEN total_amount ELSE 0 END), 0) AS revenue,
+              COALESCE(AVG(CASE WHEN status NOT IN ('REJECTED', 'CANCELLED') THEN total_amount END), 0) AS avgOrderValue
+       FROM orders
+       GROUP BY canteen_id
+     ) o_agg ON o_agg.canteen_id = c.id
      ORDER BY revenue DESC, c.created_at DESC`
   );
 
@@ -239,16 +251,30 @@ router.get("/overview", async (req: Request, res: Response) => {
     `SELECT
        c.id AS canteenId,
        c.name AS canteenName,
-       COUNT(DISTINCT CASE WHEN inv.is_deleted = 0 THEN inv.id END) AS inventoryItems,
-       SUM(CASE WHEN inv.is_deleted = 0 AND inv.quantity <= inv.min_threshold THEN 1 ELSE 0 END) AS lowStockCount,
-       SUM(CASE WHEN inv.is_deleted = 0 AND inv.quantity <= 0 THEN 1 ELSE 0 END) AS outOfStockCount,
-       COALESCE((SELECT SUM(im.quantity) FROM inventory_movements im WHERE im.canteen_id = c.id AND im.movement_type IN ('WASTAGE', 'EXPIRY')), 0) AS wastageQty,
-       COALESCE((SELECT SUM(im.quantity * COALESCE(im.unit_cost_snapshot, 0)) FROM inventory_movements im WHERE im.canteen_id = c.id AND im.movement_type IN ('WASTAGE', 'EXPIRY')), 0) AS wastageCost,
-       COALESCE((SELECT SUM(im.quantity * COALESCE(im.unit_cost_snapshot, 0)) FROM inventory_movements im WHERE im.canteen_id = c.id AND im.movement_type = 'CONSUMPTION'), 0) AS consumptionCost
+       COALESCE(inv_agg.inventoryItems, 0) AS inventoryItems,
+       COALESCE(inv_agg.lowStockCount, 0) AS lowStockCount,
+       COALESCE(inv_agg.outOfStockCount, 0) AS outOfStockCount,
+       COALESCE(im_agg.wastageQty, 0) AS wastageQty,
+       COALESCE(im_agg.wastageCost, 0) AS wastageCost,
+       COALESCE(im_agg.consumptionCost, 0) AS consumptionCost
      FROM canteens c
-     LEFT JOIN inventory inv ON inv.canteen_id = c.id
+     LEFT JOIN (
+       SELECT canteen_id,
+              COUNT(CASE WHEN is_deleted = 0 THEN 1 END) AS inventoryItems,
+              SUM(CASE WHEN is_deleted = 0 AND quantity <= min_threshold THEN 1 ELSE 0 END) AS lowStockCount,
+              SUM(CASE WHEN is_deleted = 0 AND quantity <= 0 THEN 1 ELSE 0 END) AS outOfStockCount
+       FROM inventory
+       GROUP BY canteen_id
+     ) inv_agg ON inv_agg.canteen_id = c.id
+     LEFT JOIN (
+       SELECT canteen_id,
+              SUM(CASE WHEN movement_type IN ('WASTAGE', 'EXPIRY') THEN quantity ELSE 0 END) AS wastageQty,
+              SUM(CASE WHEN movement_type IN ('WASTAGE', 'EXPIRY') THEN quantity * COALESCE(unit_cost_snapshot, 0) ELSE 0 END) AS wastageCost,
+              SUM(CASE WHEN movement_type = 'CONSUMPTION' THEN quantity * COALESCE(unit_cost_snapshot, 0) ELSE 0 END) AS consumptionCost
+       FROM inventory_movements
+       GROUP BY canteen_id
+     ) im_agg ON im_agg.canteen_id = c.id
      WHERE c.is_deleted = 0
-     GROUP BY c.id, c.name
      ORDER BY wastageCost DESC, c.name ASC`
   );
 
@@ -1044,7 +1070,7 @@ router.get("/payments", async (req: Request, res: Response) => {
   if (
     methodFilter &&
     methodFilter !== "ALL" &&
-    ["RAZORPAY", "WALLET", "CASH"].includes(methodFilter)
+    ["WALLET", "CASH"].includes(methodFilter)
   ) {
     whereClauses.push("p.method = ?");
     params.push(methodFilter);

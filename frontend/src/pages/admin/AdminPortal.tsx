@@ -50,6 +50,7 @@ import toast from "react-hot-toast";
 import { apiV2, formatINR, getSocketV2 } from "@/lib/api";
 import { exportRowsToCsv, exportRowsToExcel } from "@/lib/exportReport";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { useShallow } from "zustand/react/shallow";
 import { useV2Store } from "@/stores/v2Store";
 
 type AdminTab =
@@ -89,7 +90,14 @@ interface EstablishmentRecord {
 }
 
 export function AdminPortal() {
-  const { user, logout, theme, toggleTheme } = useV2Store();
+  const { user, logout, theme, toggleTheme } = useV2Store(
+    useShallow((s) => ({
+      user: s.user,
+      logout: s.logout,
+      theme: s.theme,
+      toggleTheme: s.toggleTheme,
+    }))
+  );
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<AdminTab>("overview");
@@ -553,21 +561,21 @@ export function AdminPortal() {
   const SidebarContent = ({ onSelect }: { onSelect?: () => void }) => (
     <div className="flex h-full flex-col justify-between p-4">
       <div>
-        <div className="flex items-center gap-3 px-3 py-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-hq-600 text-white shadow-sm">
-            <ShieldCheck className="h-5 w-5" />
+        <div className="flex items-center gap-3 border-b border-border px-2 pb-4 pt-1">
+          <div className="flex h-9 w-9 items-center justify-center bg-[#173E32] text-[#F8F7F1]">
+            <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div>
-            <span className="font-display text-base font-bold text-foreground">
+            <span className="font-display text-lg font-semibold uppercase tracking-[0.06em] text-foreground">
               Campteen
             </span>
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-hq-600">
+            <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[#B88A2E] dark:text-[#D2A447]">
               HQ Governance
             </span>
           </div>
         </div>
 
-        <nav className="mt-6 space-y-1">
+        <nav className="mt-5 space-y-1">
           {navButtons.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -576,10 +584,10 @@ export function AdminPortal() {
                 setTab(id);
                 onSelect?.();
               }}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
+              className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                 tab === id
-                  ? "bg-hq-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                  ? "border-l-2 border-[#D2A447] bg-card text-foreground font-semibold"
+                  : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -589,13 +597,15 @@ export function AdminPortal() {
         </nav>
       </div>
 
-      <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-        <div className="flex items-center justify-between px-3 py-2">
+      <div className="border-t border-border pt-4">
+        <div className="flex items-center justify-between px-2 py-2">
           <div className="truncate">
-            <p className="truncate text-sm font-semibold text-foreground">
+            <p className="truncate text-xs font-semibold text-foreground">
               {user?.fullName}
             </p>
-            <p className="truncate text-xs text-slate-500">{user?.email}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {user?.email}
+            </p>
           </div>
           <button
             type="button"
@@ -603,7 +613,7 @@ export function AdminPortal() {
               await logout();
               navigate("/login/admin");
             }}
-            className="rounded-xl p-2 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+            className="border border-border bg-card p-2 text-muted-foreground hover:text-destructive transition-colors"
             title="Sign Out"
           >
             <LogOut className="h-4 w-4" />
@@ -614,9 +624,9 @@ export function AdminPortal() {
   );
 
   return (
-    <div className="flex min-h-screen bg-background text-slate-900 dark:text-slate-100">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-surface-secondary lg:block">
         <SidebarContent />
       </aside>
 
@@ -624,14 +634,14 @@ export function AdminPortal() {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-card">
+          <aside className="relative z-10 w-64 border-r border-border bg-surface-secondary">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="absolute right-3 top-3 p-1.5 text-muted-foreground hover:text-foreground"
             >
               <X className="h-5 w-5" />
             </button>
@@ -642,20 +652,20 @@ export function AdminPortal() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-card/90 px-4 backdrop-blur-md sm:px-6 border-border">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-xs px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+              className="border border-border bg-card p-2 text-muted-foreground hover:text-foreground lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="inline-flex items-center gap-2 rounded-full bg-hq-500/10 px-3 py-1 text-xs font-semibold text-hq-600 dark:text-indigo-400">
-              Super Admin Access
+            <span className="inline-flex items-center gap-2 border border-border bg-card px-3 py-1 text-[11px] uppercase tracking-wider font-medium text-foreground">
+              Platform Admin
             </span>
-            <h1 className="hidden sm:block font-display text-sm font-extrabold text-foreground">
+            <h1 className="hidden sm:block font-display text-lg font-semibold uppercase tracking-[0.02em] text-foreground">
               {navButtons.find((n) => n.id === tab)?.label}
             </h1>
           </div>
@@ -664,7 +674,7 @@ export function AdminPortal() {
             <button
               type="button"
               onClick={openCreateEstablishment}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-hq-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-hq-700"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#173E32] px-4 py-2 text-xs font-medium text-[#F8F7F1] hover:opacity-90 transition-opacity"
             >
               <Plus className="h-4 w-4" />{" "}
               <span className="hidden sm:inline">Create Establishment</span>
@@ -679,102 +689,102 @@ export function AdminPortal() {
                 }));
                 setMgrModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground hover:border-primary/40 transition-colors"
             >
-              <UserCog className="h-4 w-4 text-hq-600" />{" "}
+              <UserCog className="h-4 w-4 text-[#D2A447]" />{" "}
               <span className="hidden sm:inline">Provision Manager</span>
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="border border-border bg-card p-2 text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Toggle theme"
             >
               {theme === "dark" ? (
-                <Sun className="h-5 w-5" />
+                <Sun className="h-4 w-4" />
               ) : (
-                <Moon className="h-5 w-5" />
+                <Moon className="h-4 w-4" />
               )}
             </button>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
-          {/* Primary Platform KPI Strip */}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Establishments
-              </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-                {summary?.activeEstablishments ?? 0}{" "}
-                <span className="text-sm font-medium text-slate-400">
-                  / {summary?.totalEstablishments ?? 0}
-                </span>
-              </p>
-              <span className="text-[11px] text-slate-500">
-                Suspended: {summary?.suspendedEstablishments ?? 0}
-              </span>
-            </div>
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Customers
-              </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-                {summary?.totalCustomers ?? 0}
-              </p>
-              <span className="text-[11px] text-slate-500">
-                Retention: {summary?.retentionRatePct ?? 0}% • New (30d):{" "}
-                {summary?.newCustomers30d ?? 0}
-              </span>
-            </div>
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Managers
-              </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-                {summary?.totalManagers ?? 0}
-              </p>
-              <span className="text-[11px] text-slate-500">
-                Avg Completion: ~{summary?.avgCompletionMinutes ?? 12}m
-              </span>
-            </div>
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Total Orders
-              </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-                {summary?.totalOrders ?? 0}
-              </p>
-              <span className="text-[11px] text-slate-500">
-                AOV: {formatINR(summary?.averageOrderValue ?? 0)}
-              </span>
-            </div>
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Verified GMV
-              </span>
-              <p className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-hq-600 dark:text-indigo-400">
-                {formatINR(summary?.totalRevenue ?? 0)}
-              </p>
-              <span className="text-[11px] text-slate-500">
-                Today: {formatINR(summary?.dailyRevenue ?? 0)}
-              </span>
-            </div>
-          </div>
-
           {/* ================================================================= */}
           {/* TAB 1: PLATFORM OVERVIEW & FINANCIAL / OPERATIONAL ANALYTICS      */}
           {/* ================================================================= */}
           {tab === "overview" && (
             <div className="space-y-6">
+              {/* Primary Platform KPI Strip (Overview Only) */}
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Establishments
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-foreground">
+                    {summary?.activeEstablishments ?? 0}{" "}
+                    <span className="text-sm font-medium text-muted-foreground">
+                      / {summary?.totalEstablishments ?? 0}
+                    </span>
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Suspended: {summary?.suspendedEstablishments ?? 0}
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Customers
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-foreground">
+                    {summary?.totalCustomers ?? 0}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Retention: {summary?.retentionRatePct ?? 0}% • New (30d):{" "}
+                    {summary?.newCustomers30d ?? 0}
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Managers
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-foreground">
+                    {summary?.totalManagers ?? 0}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Avg Completion: ~{summary?.avgCompletionMinutes ?? 12}m
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Total Orders
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-foreground">
+                    {summary?.totalOrders ?? 0}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    AOV: {formatINR(summary?.averageOrderValue ?? 0)}
+                  </span>
+                </div>
+                <div className="rounded-sm border border-border bg-card p-4 sm:p-5 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Verified GMV
+                  </span>
+                  <p className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-hq-600 dark:text-indigo-400">
+                    {formatINR(summary?.totalRevenue ?? 0)}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    Today: {formatINR(summary?.dailyRevenue ?? 0)}
+                  </span>
+                </div>
+              </div>
+
               {/* Filter & CSV Export Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-card p-4 shadow-soft">
                 <div>
-                  <h2 className="font-display text-sm font-extrabold text-foreground">
+                  <h2 className="font-display text-sm font-semibold text-foreground">
                     Platform-Wide Financial, Establishment & Customer Analytics
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     Filter across date ranges or inspect individual establishment performance
                   </p>
                 </div>
@@ -794,7 +804,7 @@ export function AdminPortal() {
                         className={`h-8 rounded-lg px-2.5 font-bold capitalize ${
                           overviewPeriod === p
                             ? "bg-hq-600 text-white"
-                            : "border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                            : "border border-input text-slate-600 dark:text-slate-300"
                         }`}
                       >
                         {p === "all" ? "All Time" : p}
@@ -804,7 +814,7 @@ export function AdminPortal() {
                   <select
                     value={filterCanteenId}
                     onChange={(e) => setFilterCanteenId(e.target.value)}
-                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-9 rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="">All Establishments</option>
                     {establishments.map((e) => (
@@ -820,7 +830,7 @@ export function AdminPortal() {
                       setOverviewPeriod("custom");
                       setFilterStartDate(e.target.value);
                     }}
-                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2.5"
+                    className="h-9 rounded-xl border border-input bg-transparent px-2.5"
                   />
                   <input
                     type="date"
@@ -829,7 +839,7 @@ export function AdminPortal() {
                       setOverviewPeriod("custom");
                       setFilterEndDate(e.target.value);
                     }}
-                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2.5"
+                    className="h-9 rounded-xl border border-input bg-transparent px-2.5"
                   />
                   {(filterStartDate ||
                     filterEndDate ||
@@ -843,7 +853,7 @@ export function AdminPortal() {
                         setFilterEndDate("");
                         setFilterCanteenId("");
                       }}
-                      className="rounded-xl border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 font-bold"
+                      className="rounded-xl border border-input px-2.5 py-1.5 font-bold"
                     >
                       Reset
                     </button>
@@ -867,51 +877,51 @@ export function AdminPortal() {
 
               {/* Financial & Operational KPIs */}
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Weekly Revenue
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-base font-semibold text-foreground">
                     {formatINR(summary?.weeklyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Monthly Revenue
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-hq-600">
+                  <p className="mt-1 font-display text-base font-semibold text-hq-600">
                     {formatINR(summary?.monthlyRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Annual Revenue
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-base font-semibold text-foreground">
                     {formatINR(summary?.annualRevenue ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Avg Customer Spend
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-base font-semibold text-foreground">
                     {formatINR(summary?.avgCustomerSpend ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Wallet Top-Ups
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-emerald-600">
+                  <p className="mt-1 font-display text-base font-semibold text-emerald-600">
                     {formatINR(summary?.walletTopUpsTotal ?? 0)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground">
                     Cancel / Reject Rate
                   </span>
-                  <p className="mt-1 font-display text-base font-extrabold text-red-600">
+                  <p className="mt-1 font-display text-base font-semibold text-red-600">
                     {summary?.cancellationRatePct ?? 0}% /{" "}
                     {summary?.rejectionRatePct ?? 0}%
                   </p>
@@ -920,14 +930,14 @@ export function AdminPortal() {
 
               {/* Charts: Establishment Revenue Comparison & Financial Trends */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Establishment Revenue Comparison
                   </h3>
                   <div className="mt-4 h-64">
                     {(overviewQuery.data?.establishmentBreakdown ?? [])
                       .length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No establishments registered yet
                       </div>
                     ) : (
@@ -950,13 +960,13 @@ export function AdminPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Platform Daily Financial Trend
                   </h3>
                   <div className="mt-4 h-64">
                     {(overviewQuery.data?.financialTrend ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No financial transactions in selected period
                       </div>
                     ) : (
@@ -982,13 +992,13 @@ export function AdminPortal() {
 
               {/* Popular Food Categories & Order Completion vs Cancellation Trends */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Most Popular Food Categories
                   </h3>
                   <div className="mt-4 h-60">
                     {(overviewQuery.data?.categoryPerformance ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No category sales recorded in selected period
                       </div>
                     ) : (
@@ -1005,13 +1015,13 @@ export function AdminPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Completion vs Cancellation Trends & Peak Campus Hours
                   </h3>
                   <div className="mt-4 h-60">
                     {(overviewQuery.data?.dailyStatusTrends ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No order trend records in selected period
                       </div>
                     ) : (
@@ -1044,13 +1054,13 @@ export function AdminPortal() {
 
               {/* Peak Campus Hours + Ratings & Wastage Summary Across Canteens */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Peak Campus Ordering Hours
                   </h3>
                   <div className="mt-4 h-56">
                     {(overviewQuery.data?.peakHours ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                         No peak hour orders recorded yet
                       </div>
                     ) : (
@@ -1067,18 +1077,18 @@ export function AdminPortal() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-foreground">
+                <div className="rounded-sm border border-border bg-card p-5 shadow-soft space-y-3">
+                  <h3 className="font-display text-sm font-semibold text-foreground">
                     Canteen Ratings & Inventory Wastage Comparison
                   </h3>
                   {(overviewQuery.data?.inventoryWastageByCanteen ?? []).length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-400">
+                    <p className="py-6 text-center text-xs text-muted-foreground">
                       No canteens available for comparison.
                     </p>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="border-b border-border text-[10px] font-bold uppercase text-slate-400">
+                        <thead className="border-b border-border text-[10px] font-bold uppercase text-muted-foreground">
                           <tr>
                             <th className="py-2 pr-3">Canteen</th>
                             <th className="py-2 pr-3">Rating</th>
@@ -1131,13 +1141,13 @@ export function AdminPortal() {
 
           {/* TAB: ESTABLISHMENT MANAGEMENT */}
           {(tab === "establishments" || tab === "overview") && (
-            <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-soft">
+            <div className="rounded-sm border border-border bg-card overflow-hidden shadow-soft">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-6 py-4">
                 <div>
-                  <h2 className="font-display text-base font-extrabold text-foreground">
+                  <h2 className="font-display text-base font-semibold text-foreground">
                     Registered Campus Establishments ({establishments.length})
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     Create, rename by permanent ID (preserving order snapshots), assign managers, suspend, or safely delete
                   </p>
                 </div>
@@ -1149,14 +1159,14 @@ export function AdminPortal() {
                   <h3 className="mt-3 font-display text-sm font-bold text-foreground">
                     No establishments registered
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
+                  <p className="mt-1 text-xs text-muted-foreground max-w-md mx-auto">
                     Campteen starts with zero demo establishments. Click “Create Establishment” above to register your first campus canteen or cafe.
                   </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-border bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <thead className="border-b border-border bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                       <tr>
                         <th className="px-5 py-3.5">Establishment</th>
                         <th className="px-4 py-3.5">Category</th>
@@ -1174,10 +1184,10 @@ export function AdminPortal() {
                           className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                         >
                           <td className="px-5 py-3.5">
-                            <p className="font-display font-extrabold text-foreground">
+                            <p className="font-display font-semibold text-foreground">
                               {est.name}
                             </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-muted-foreground">
                               {est.location || "Main Campus"} • Added{" "}
                               {new Date(est.created_at).toLocaleDateString()}
                             </p>
@@ -1191,19 +1201,19 @@ export function AdminPortal() {
                                 <p className="font-bold text-foreground">
                                   {est.manager_name}
                                 </p>
-                                <p className="text-[11px] text-slate-500">
+                                <p className="text-[11px] text-muted-foreground">
                                   {est.manager_email}
                                 </p>
                               </div>
                             ) : (
-                              <span className="text-slate-400">Unassigned</span>
+                              <span className="text-muted-foreground">Unassigned</span>
                             )}
                           </td>
                           <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300">
                             <p className="font-semibold">
                               {est.opening_time} – {est.closing_time}
                             </p>
-                            <p className="text-[11px] text-slate-400">
+                            <p className="text-[11px] text-muted-foreground">
                               {est.contact_phone || est.contact_email || "—"}
                             </p>
                           </td>
@@ -1216,7 +1226,7 @@ export function AdminPortal() {
                           </td>
                           <td className="px-4 py-3.5">
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                 est.status === "ACTIVE" && !est.is_deleted
                                   ? "bg-emerald-100 text-emerald-800"
                                   : est.status === "SUSPENDED"
@@ -1232,7 +1242,7 @@ export function AdminPortal() {
                               <button
                                 type="button"
                                 onClick={() => openEditEstablishment(est)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100"
+                                className="inline-flex items-center gap-1 rounded-lg border border-input bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100"
                               >
                                 <Pencil className="h-3 w-3" /> Edit / Rename
                               </button>
@@ -1265,7 +1275,7 @@ export function AdminPortal() {
                                   onClick={() =>
                                     handleChangeEstStatus(est.id, "ARCHIVED")
                                   }
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-input px-2.5 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100"
                                 >
                                   <Archive className="h-3 w-3" /> Archive
                                 </button>
@@ -1294,12 +1304,12 @@ export function AdminPortal() {
 
           {/* TAB: MANAGERS */}
           {tab === "managers" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Canteen Managers ({managers.length})
               </h2>
               {managers.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-muted-foreground">
                   No manager accounts created yet. Click “Provision Manager” above.
                 </p>
               ) : (
@@ -1322,7 +1332,7 @@ export function AdminPortal() {
                           <p className="font-bold text-foreground">
                             {m.full_name}
                           </p>
-                          <p className="text-slate-500">
+                          <p className="text-muted-foreground">
                             {m.email} {m.phone ? `• ${m.phone}` : ""}
                           </p>
                         </div>
@@ -1333,7 +1343,7 @@ export function AdminPortal() {
                           <button
                             type="button"
                             onClick={() => handleToggleUserStatus(m.id, m.status)}
-                            className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 font-bold hover:bg-slate-100"
+                            className="rounded-lg border border-input px-3 py-1 font-bold hover:bg-slate-100"
                           >
                             {m.status === "ACTIVE" ? "Suspend" : "Reactivate"}
                           </button>
@@ -1348,24 +1358,24 @@ export function AdminPortal() {
 
           {/* TAB: CUSTOMERS */}
           {tab === "customers" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-extrabold text-foreground">
+                <h2 className="font-display text-base font-semibold text-foreground">
                   Registered Customers ({customers.length})
                 </h2>
                 <div className="relative w-72">
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                   <input
                     type="search"
                     value={customerSearch}
                     onChange={(e) => setCustomerSearch(e.target.value)}
                     placeholder="Search name, email, or phone…"
-                    className="h-9 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent pl-8 pr-3 text-xs"
+                    className="h-9 w-full rounded-xl border border-input bg-transparent pl-8 pr-3 text-xs"
                   />
                 </div>
               </div>
               {customers.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-muted-foreground">
                   No customers registered yet.
                 </p>
               ) : (
@@ -1390,7 +1400,7 @@ export function AdminPortal() {
                           <p className="font-bold text-foreground">
                             {c.full_name}
                           </p>
-                          <p className="text-slate-500">
+                          <p className="text-muted-foreground">
                             {c.email || c.phone} • {c.total_orders} orders (
                             {formatINR(c.total_spent)})
                           </p>
@@ -1402,7 +1412,7 @@ export function AdminPortal() {
                             </span>
                           )}
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                               c.status === "ACTIVE"
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-red-100 text-red-700"
@@ -1413,7 +1423,7 @@ export function AdminPortal() {
                           <button
                             type="button"
                             onClick={() => handleToggleUserStatus(c.id, c.status)}
-                            className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1 font-bold hover:bg-slate-100"
+                            className="rounded-lg border border-input px-3 py-1 font-bold hover:bg-slate-100"
                           >
                             {c.status === "ACTIVE" ? "Suspend" : "Reactivate"}
                           </button>
@@ -1428,12 +1438,12 @@ export function AdminPortal() {
 
           {/* TAB: ORDERS */}
           {tab === "orders" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Platform Orders & Historical Snapshots ({orders.length})
               </h2>
               {orders.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-muted-foreground">
                   No orders received yet.
                 </p>
               ) : (
@@ -1465,18 +1475,18 @@ export function AdminPortal() {
                             {o.current_canteen_name &&
                               o.current_canteen_name !==
                                 o.canteen_name_snapshot && (
-                                <span className="ml-1.5 text-slate-400">
+                                <span className="ml-1.5 text-muted-foreground">
                                   (Live name: {o.current_canteen_name})
                                 </span>
                               )}
                           </p>
-                          <p className="text-slate-500">
+                          <p className="text-muted-foreground">
                             Customer: {o.customer_name} •{" "}
                             {new Date(o.created_at).toLocaleString()}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="font-display font-extrabold">
+                          <span className="font-display font-semibold">
                             {formatINR(o.total_amount)}
                           </span>
                           <span className="rounded-lg bg-muted px-2.5 py-0.5 font-bold">
@@ -1496,12 +1506,12 @@ export function AdminPortal() {
 
           {/* TAB: MENU MONITORING */}
           {tab === "menu" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Cross-Establishment Menu Catalogue ({menuItems.length})
               </h2>
               {menuItems.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-muted-foreground">
                   No menu items published across establishments yet.
                 </p>
               ) : (
@@ -1523,7 +1533,7 @@ export function AdminPortal() {
                           <span className="font-bold text-foreground">
                             {m.name}
                           </span>{" "}
-                          <span className="text-slate-500">
+                          <span className="text-muted-foreground">
                             ({m.canteen_name})
                           </span>
                         </div>
@@ -1550,12 +1560,12 @@ export function AdminPortal() {
 
           {/* TAB: INVENTORY MONITORING */}
           {tab === "inventory" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Cross-Establishment Inventory ({inventoryItems.length})
               </h2>
               {inventoryItems.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-muted-foreground">
                   No inventory items recorded yet.
                 </p>
               ) : (
@@ -1577,7 +1587,7 @@ export function AdminPortal() {
                           <span className="font-bold text-foreground">
                             {inv.item_name}
                           </span>{" "}
-                          <span className="text-slate-500">
+                          <span className="text-muted-foreground">
                             ({inv.canteen_name})
                           </span>
                         </div>
@@ -1596,68 +1606,68 @@ export function AdminPortal() {
           {tab === "payments" && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Online Collections (Razorpay)
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Wallet Collections
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-emerald-600">
-                    {formatINR(paymentSummary?.totalOnlineCollections ?? 0)}
+                  <p className="mt-1 font-display text-2xl font-semibold text-emerald-600">
+                    {formatINR(paymentSummary?.totalWalletCollections ?? 0)}
                   </p>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-muted-foreground">
                     All Collections: {formatINR(paymentSummary?.totalCollections ?? 0)}
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Successful Transactions
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-foreground">
+                  <p className="mt-1 font-display text-2xl font-semibold text-foreground">
                     {paymentSummary?.successfulTransactions ?? 0}
                   </p>
-                  <span className="text-[11px] text-slate-500">
-                    Online Paid: {paymentSummary?.successfulOnlineTransactions ?? 0}
+                  <span className="text-[11px] text-muted-foreground">
+                    Cash Collections: {formatINR(paymentSummary?.totalCashCollections ?? 0)}
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Pending Transactions
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-amber-600">
+                  <p className="mt-1 font-display text-2xl font-semibold text-amber-600">
                     {paymentSummary?.pendingTransactions ?? 0}
                   </p>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-muted-foreground">
                     Awaiting payment confirmation
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="rounded-sm border border-border bg-card p-4 shadow-soft">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Failed / Refunded
                   </span>
-                  <p className="mt-1 font-display text-2xl font-extrabold text-red-600">
+                  <p className="mt-1 font-display text-2xl font-semibold text-red-600">
                     {paymentSummary?.failedTransactions ?? 0}{" "}
-                    <span className="text-sm font-semibold text-slate-400">
+                    <span className="text-sm font-semibold text-muted-foreground">
                       / {paymentSummary?.refundedTransactions ?? 0} ref
                     </span>
                   </p>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-muted-foreground">
                     Refunded: {formatINR(paymentSummary?.refundedAmount ?? 0)}
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-display text-base font-extrabold text-foreground">
+                  <h2 className="font-display text-base font-semibold text-foreground">
                     Payment Transaction History ({payments.length})
                   </h2>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <div className="relative">
-                      <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                       <input
                         type="search"
                         value={paymentSearch}
                         onChange={(e) => setPaymentSearch(e.target.value)}
-                        placeholder="Search Transaction / Order / RZP ID…"
+                        placeholder="Search Transaction / Order ID…"
                         className="h-9 w-64 rounded-xl border border-border bg-transparent pl-8 pr-3 text-xs"
                       />
                     </div>
@@ -1680,7 +1690,6 @@ export function AdminPortal() {
                       className="h-9 rounded-xl border border-border bg-card px-2.5 font-bold"
                     >
                       <option value="ALL">All Methods</option>
-                      <option value="RAZORPAY">Razorpay Online</option>
                       <option value="WALLET">Wallet</option>
                       <option value="CASH">Cash</option>
                     </select>
@@ -1688,7 +1697,7 @@ export function AdminPortal() {
                 </div>
 
                 {payments.length === 0 ? (
-                  <p className="py-10 text-center text-xs text-slate-500">
+                  <p className="py-10 text-center text-xs text-muted-foreground">
                     No matching payment transactions found.
                   </p>
                 ) : (
@@ -1727,7 +1736,7 @@ export function AdminPortal() {
                                 </span>
                               )}
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                                   p.status === "SUCCESS" || p.status === "CAPTURED"
                                     ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
                                     : p.status === "FAILED"
@@ -1740,13 +1749,13 @@ export function AdminPortal() {
                                 {p.status}
                               </span>
                             </div>
-                            <p className="text-slate-500">
+                            <p className="text-muted-foreground">
                               {p.customer_name} •{" "}
                               <strong>{p.canteen_name_snapshot || "Wallet"}</strong>{" "}
                               • {new Date(p.paid_at || p.created_at).toLocaleString()}
                             </p>
                             {(p.gateway_payment_id || p.gateway_order_id) && (
-                              <p className="font-mono text-[11px] text-slate-400">
+                              <p className="font-mono text-[11px] text-muted-foreground">
                                 {p.gateway_payment_id
                                   ? `Pay ID: ${p.gateway_payment_id}`
                                   : ""}{" "}
@@ -1762,10 +1771,10 @@ export function AdminPortal() {
                             )}
                           </div>
                           <div className="text-right">
-                            <p className="font-display text-sm font-extrabold text-foreground">
+                            <p className="font-display text-sm font-semibold text-foreground">
                               {formatINR(p.amount)}
                             </p>
-                            <p className="text-slate-500">
+                            <p className="text-muted-foreground">
                               {p.method}
                               {p.payment_channel && p.payment_channel !== p.method
                                 ? ` · ${p.payment_channel}`
@@ -1783,9 +1792,9 @@ export function AdminPortal() {
 
           {/* TAB: REVIEWS MODERATION */}
           {tab === "reviews" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-base font-extrabold text-foreground">
+                <h2 className="font-display text-base font-semibold text-foreground">
                   Platform Ratings & Review Moderation ({(adminReviewsQuery.data ?? []).length})
                 </h2>
                 <div className="flex flex-wrap gap-1.5">
@@ -1806,7 +1815,7 @@ export function AdminPortal() {
                 </div>
               </div>
               {(adminReviewsQuery.data ?? []).length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-400">
+                <p className="py-8 text-center text-xs text-muted-foreground">
                   No customer reviews match the selected filter.
                 </p>
               ) : (
@@ -1891,7 +1900,7 @@ export function AdminPortal() {
                             )}
                           </div>
                         </div>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-muted-foreground">
                           By {rev.customer_name || "Customer"} ({rev.customer_email || "N/A"}) •{" "}
                           {new Date(rev.created_at).toLocaleString()}
                         </p>
@@ -1915,8 +1924,8 @@ export function AdminPortal() {
 
           {/* TAB: AUDIT LOGS */}
           {tab === "audit" && (
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
-              <h2 className="font-display text-base font-extrabold text-foreground">
+            <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
+              <h2 className="font-display text-base font-semibold text-foreground">
                 Tamper-Evident Security Audit Trail ({auditLogs.length})
               </h2>
               <div className="divide-y divide-border text-xs max-h-[540px] overflow-y-auto">
@@ -1938,7 +1947,7 @@ export function AdminPortal() {
                         <span className="font-mono font-bold text-foreground">
                           [{log.action}]
                         </span>{" "}
-                        <span className="font-semibold text-slate-600 dark:text-slate-400">
+                        <span className="font-semibold text-muted-foreground">
                           {log.entity_type}
                         </span>
                         {log.previous_name &&
@@ -1948,11 +1957,11 @@ export function AdminPortal() {
                               Renamed: “{log.previous_name}” → “{log.new_name}”
                             </span>
                           )}
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-muted-foreground">
                           Actor: {log.actor_email || "System"}
                         </p>
                       </div>
-                      <span className="text-slate-400">
+                      <span className="text-muted-foreground">
                         {new Date(log.created_at).toLocaleString()}
                       </span>
                     </div>
@@ -1965,11 +1974,11 @@ export function AdminPortal() {
           {/* TAB: OTP & PLATFORM CONFIGURATION DIAGNOSTICS */}
           {tab === "settings" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <Mail className="h-5 w-5 text-hq-600" />
-                    <h2 className="font-display text-base font-extrabold text-foreground">
+                    <h2 className="font-display text-base font-semibold text-foreground">
                       Gmail SMTP Email OTP Diagnostics
                     </h2>
                   </div>
@@ -1986,7 +1995,7 @@ export function AdminPortal() {
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
-                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase text-muted-foreground">
                       SMTP Connection Status
                     </span>
                     <span className="mt-1 block font-bold text-foreground">
@@ -2000,7 +2009,7 @@ export function AdminPortal() {
                     </span>
                   </div>
                   <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
-                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase text-muted-foreground">
                       Last Delivery Attempt Status
                     </span>
                     <span className="mt-1 block font-mono font-bold text-foreground">
@@ -2008,7 +2017,7 @@ export function AdminPortal() {
                     </span>
                   </div>
                   <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
-                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase text-muted-foreground">
                       Provider Error Category
                     </span>
                     <span className="mt-1 block font-mono font-bold text-red-600">
@@ -2016,7 +2025,7 @@ export function AdminPortal() {
                     </span>
                   </div>
                   <div className="rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 p-3">
-                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase text-muted-foreground">
                       SMTP Host & Port
                     </span>
                     <span className="mt-1 block font-mono font-bold text-foreground">
@@ -2027,7 +2036,7 @@ export function AdminPortal() {
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-muted-foreground">
                     Expiry: {otpDiag?.security?.expiryMinutes || 5}m • Cooldown:{" "}
                     {otpDiag?.security?.resendCooldownSeconds || 30}s • Max
                     Attempts: {otpDiag?.security?.maxAttempts || 5}
@@ -2064,15 +2073,15 @@ export function AdminPortal() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-soft space-y-4">
+              <div className="rounded-sm border border-border bg-card p-6 shadow-soft space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <Phone className="h-5 w-5 text-slate-400" />
-                    <h2 className="font-display text-base font-extrabold text-foreground">
+                    <Phone className="h-5 w-5 text-muted-foreground" />
+                    <h2 className="font-display text-base font-semibold text-foreground">
                       Mobile SMS OTP Status
                     </h2>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-extrabold text-slate-700 dark:text-slate-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
                     SMS Verification Disabled
                   </span>
                 </div>
@@ -2105,7 +2114,7 @@ export function AdminPortal() {
       {estModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="font-display text-base font-extrabold text-foreground">
+            <h2 className="font-display text-base font-semibold text-foreground">
               {editingEst
                 ? `Edit / Rename Establishment — ${editingEst.name}`
                 : "Create New Campus Establishment"}
@@ -2127,7 +2136,7 @@ export function AdminPortal() {
                       setEstForm({ ...estForm, name: e.target.value })
                     }
                     placeholder="e.g., North Block Bistro"
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2142,7 +2151,7 @@ export function AdminPortal() {
                         type: e.target.value as EstablishmentRecord["type"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-10 w-full rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="CANTEEN">CANTEEN</option>
                     <option value="CAFE">CAFE</option>
@@ -2161,7 +2170,7 @@ export function AdminPortal() {
                     setEstForm({ ...estForm, description: e.target.value })
                   }
                   placeholder="Fresh meals, artisan coffee, and quick bites"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
 
@@ -2175,7 +2184,7 @@ export function AdminPortal() {
                       setEstForm({ ...estForm, contactEmail: e.target.value })
                     }
                     placeholder="contact@bistro.edu"
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2187,7 +2196,7 @@ export function AdminPortal() {
                       setEstForm({ ...estForm, contactPhone: e.target.value })
                     }
                     placeholder="9876543210"
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
               </div>
@@ -2202,7 +2211,7 @@ export function AdminPortal() {
                       setEstForm({ ...estForm, location: e.target.value })
                     }
                     placeholder="Academic Block A"
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2213,7 +2222,7 @@ export function AdminPortal() {
                     onChange={(e) =>
                       setEstForm({ ...estForm, openingTime: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
                 <div>
@@ -2224,7 +2233,7 @@ export function AdminPortal() {
                     onChange={(e) =>
                       setEstForm({ ...estForm, closingTime: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                    className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                   />
                 </div>
               </div>
@@ -2239,7 +2248,7 @@ export function AdminPortal() {
                     onChange={(e) =>
                       setEstForm({ ...estForm, managerId: e.target.value })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-10 w-full rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="">— Unassigned —</option>
                     {managers.map(
@@ -2263,7 +2272,7 @@ export function AdminPortal() {
                         status: e.target.value as EstablishmentRecord["status"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                    className="h-10 w-full rounded-xl border border-input bg-card px-2.5"
                   >
                     <option value="ACTIVE">ACTIVE</option>
                     <option value="SUSPENDED">SUSPENDED</option>
@@ -2276,7 +2285,7 @@ export function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => setEstModalOpen(false)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                  className="rounded-xl border border-input px-4 py-2 font-bold"
                 >
                   Cancel
                 </button>
@@ -2296,7 +2305,7 @@ export function AdminPortal() {
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl space-y-4">
-            <h2 className="font-display text-base font-extrabold text-red-600">
+            <h2 className="font-display text-base font-semibold text-red-600">
               Delete Establishment — “{deleteTarget.name}”
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -2311,14 +2320,14 @@ export function AdminPortal() {
                 value={deleteConfirmText}
                 onChange={(e) => setDeleteConfirmText(e.target.value)}
                 placeholder="DELETE"
-                className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-xs font-mono"
+                className="h-10 w-full rounded-xl border border-input bg-transparent px-3 text-xs font-mono"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-bold"
+                className="rounded-xl border border-input px-4 py-2 text-xs font-bold"
               >
                 Cancel
               </button>
@@ -2339,7 +2348,7 @@ export function AdminPortal() {
       {mgrModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl">
-            <h2 className="font-display text-base font-extrabold text-foreground">
+            <h2 className="font-display text-base font-semibold text-foreground">
               Provision & Assign Canteen Manager
             </h2>
             <form
@@ -2356,7 +2365,7 @@ export function AdminPortal() {
                     setMgrForm({ ...mgrForm, fullName: e.target.value })
                   }
                   placeholder="Rohan Kulkarni"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
               <div>
@@ -2369,7 +2378,7 @@ export function AdminPortal() {
                     setMgrForm({ ...mgrForm, email: e.target.value })
                   }
                   placeholder="rohan@campteen.com"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
               <div>
@@ -2381,7 +2390,7 @@ export function AdminPortal() {
                     setMgrForm({ ...mgrForm, phone: e.target.value })
                   }
                   placeholder="9876543210"
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3"
+                  className="h-10 w-full rounded-xl border border-input bg-transparent px-3"
                 />
               </div>
               <div>
@@ -2408,7 +2417,7 @@ export function AdminPortal() {
                   onChange={(e) =>
                     setMgrForm({ ...mgrForm, canteenId: e.target.value })
                   }
-                  className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-card px-2.5"
+                  className="h-10 w-full rounded-xl border border-input bg-card px-2.5"
                 >
                   <option value="">Select establishment…</option>
                   {establishments
@@ -2424,7 +2433,7 @@ export function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => setMgrModalOpen(false)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 font-bold"
+                  className="rounded-xl border border-input px-4 py-2 font-bold"
                 >
                   Cancel
                 </button>

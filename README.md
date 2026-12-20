@@ -1,13 +1,16 @@
 # Campteen — Centralized Campus Food Ordering & Canteen Management Platform
 
-Production-ready campus dining platform featuring role-based portals (**Customer**, **Canteen Manager**, **Administrator**), public outlet & menu browsing, Gmail SMTP Email OTP authentication, Razorpay Payment Gateway (`UPI`, Cards, NetBanking, Wallets), digital wallet double-entry ledger, real-time Kitchen Display System (`Socket.IO`), smart inventory, and MySQL analytics (`campusbite_v2`).
+Production-ready campus dining platform featuring role-based portals (**Customer**, **Canteen Manager**, **Administrator**), public outlet & menu browsing, Gmail SMTP Email OTP authentication, counter pickup token workflow (`WALLET` and `CASH` counter payment), digital wallet double-entry ledger, real-time Kitchen Display System (`Socket.IO`), smart ingredient inventory, Web Push notifications, verified order reviews, and MySQL analytics.
 
 ## Project Structure
 
 - `frontend/` — React + Vite + TypeScript + Tailwind CSS v4 + TanStack Query + Zustand + Recharts
-- `backend/` — Node.js + Express + TypeScript + MySQL (`mysql2`) + Socket.IO + Nodemailer + Razorpay SDK
-- `database/` — Versioned MySQL schema migrations & one-time admin bootstrap script
-- `documentation/` — Production configuration & Razorpay setup guide ([RAZORPAY_PAYMENT_GUIDE.md](documentation/RAZORPAY_PAYMENT_GUIDE.md))
+- `backend/` — Node.js + Express + TypeScript + MySQL (`mysql2`) + Socket.IO + Nodemailer
+- `database/` — Versioned MySQL schema/index migrations (`001`–`003`) & one-time admin bootstrap script
+
+## Database Naming & Compatibility Note
+
+By default, Campteen connects to the MySQL schema **`campusbite_v2`** (configurable via `V2_DB_NAME` or `V2_DATABASE_URL` in `backend/.env`). Keeping `campusbite_v2` as the configurable default preserves full compatibility with existing local and deployed databases while strictly blocking accidental connection to legacy `campus_canteen`.
 
 ## Quick Local Setup
 
@@ -15,7 +18,7 @@ Production-ready campus dining platform featuring role-based portals (**Customer
 
 ```bash
 cd backend
-cp .env.example .env   # Fill MySQL, JWT, Gmail SMTP, and Razorpay Test keys
+cp .env.example .env   # Fill MySQL, JWT (>= 16 chars in prod), and Gmail SMTP credentials
 npm install
 npm run migrate
 npm run bootstrap:admin
@@ -26,10 +29,19 @@ npm run dev
 
 ```bash
 cd frontend
-cp .env.example .env   # Set VITE_RAZORPAY_KEY_ID and VITE_PUBLIC_APP_URL
+cp .env.example .env   # Set VITE_PUBLIC_APP_URL and API endpoints
 npm install
 npm run dev
 ```
+
+### 3. Docker Compose (MySQL + Backend + Frontend)
+
+```bash
+docker compose up --build
+```
+
+- Frontend: `http://localhost:5174`
+- Backend Health: `http://localhost:5002/api/v2/health`
 
 ## Testing & Verification
 
@@ -43,5 +55,3 @@ npm test
 cd frontend
 npm run build
 ```
-
-For Razorpay Test Mode, raw-body Webhook setup, and Live Mode transition instructions, see [documentation/RAZORPAY_PAYMENT_GUIDE.md](documentation/RAZORPAY_PAYMENT_GUIDE.md).

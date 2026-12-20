@@ -35,10 +35,10 @@ function buildPoolOptions(): PoolOptions {
   if (dbUrl) {
     const parsed = new URL(dbUrl);
     const dbNameFromUrl = parsed.pathname.replace(/^\//, "") || "campusbite_v2";
-    // Enforce strict V1 / V2 isolation: never connect V2 to V1's campus_canteen database
+    // Enforce strict V1 / V2 isolation: never connect Campteen to V1's campus_canteen database
     if (dbNameFromUrl === "campus_canteen") {
       throw new Error(
-        "CRITICAL ISOLATION BLOCK: V2_DATABASE_URL points to V1 database 'campus_canteen'. CampusBite V2 must use 'campusbite_v2'."
+        "CRITICAL ISOLATION BLOCK: V2_DATABASE_URL points to V1 database 'campus_canteen'. Campteen must use 'campusbite_v2'."
       );
     }
     return {
@@ -61,7 +61,7 @@ function buildPoolOptions(): PoolOptions {
   const dbName = (process.env.V2_DB_NAME || "campusbite_v2").trim();
   if (dbName === "campus_canteen") {
     throw new Error(
-      "CRITICAL ISOLATION BLOCK: V2_DB_NAME is set to V1 database 'campus_canteen'. CampusBite V2 must use 'campusbite_v2'."
+      "CRITICAL ISOLATION BLOCK: V2_DB_NAME is set to V1 database 'campus_canteen'. Campteen must use 'campusbite_v2'."
     );
   }
 
@@ -122,6 +122,8 @@ export async function ensureV2Schema(): Promise<void> {
   const migrationFiles = [
     "001_initial_schema.sql",
     "002_six_features_upgrade.sql",
+    "004_ai_assistant_and_cart.sql",
+    "006_support_tickets.sql",
   ];
   for (const file of migrationFiles) {
     const migrationPath = path.resolve(
@@ -167,6 +169,9 @@ export async function ensureV2Schema(): Promise<void> {
     "ALTER TABLE orders ADD COLUMN ready_at DATETIME NULL AFTER preparing_at",
     "ALTER TABLE orders ADD COLUMN completed_at DATETIME NULL AFTER ready_at",
     "ALTER TABLE orders ADD COLUMN cancelled_at DATETIME NULL AFTER completed_at",
+    "ALTER TABLE orders ADD COLUMN queue_archived TINYINT(1) NOT NULL DEFAULT 0 AFTER cancelled_at",
+    "ALTER TABLE orders ADD COLUMN queue_archived_at DATETIME NULL AFTER queue_archived",
+    "CREATE INDEX idx_orders_canteen_queue ON orders (canteen_id, queue_archived, created_at)",
     "ALTER TABLE orders ADD UNIQUE KEY uq_canteen_date_token (canteen_id, token_date, token_number)",
     // Feature 3: Smart Inventory soft delete, expiry/restock movements, cost & order refs
     "ALTER TABLE inventory ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0 AFTER unit_cost",
@@ -187,12 +192,52 @@ export async function ensureV2Schema(): Promise<void> {
     "ALTER TABLE reviews ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at",
     "CREATE INDEX idx_reviews_canteen_status ON reviews (canteen_id, status, created_at)",
     "CREATE INDEX idx_reviews_order ON reviews (order_id)",
+    // Google OAuth 2.0 & Avatar support
+    "ALTER TABLE users ADD COLUMN auth_provider ENUM('EMAIL', 'GOOGLE', 'HYBRID') NOT NULL DEFAULT 'EMAIL' AFTER password_hash",
+    "ALTER TABLE users ADD COLUMN google_sub VARCHAR(128) NULL AFTER auth_provider",
+    "ALTER TABLE users ADD COLUMN avatar_url VARCHAR(500) NULL AFTER google_sub",
+    "CREATE UNIQUE INDEX uq_users_google_sub ON users (google_sub)",
   ];
   for (const stmt of schemaAlterMigrations) {
     try {
       await pool.query(stmt);
     } catch {
-      // Ignore ER_DUP_FIELDNAME (1060) if column already exists
+      // Ignore ER_DUP_FIELDNAME (1060) if column/index already exists
+    }
+  }
+
+  // Apply idempotent composite index statements from 003_performance_indexes.sql
+  const perfMigrationPath = path.resolve(
+    __dirname,
+    "..",
+    "..",
+    "..",
+    "database",
+    "migrations",
+    "003_performance_indexes.sql"
+  );
+  if (fs.existsSync(perfMigrationPath)) {
+    const perfSql = fs.readFileSync(perfMigrationPath, "utf8");
+    const statements = perfSql
+      .split(";")
+      .map((s) =>
+        s
+          .split("\n")
+          .filter((line) => !line.trimStart().startsWith("--"))
+          .join("\n")
+          .trim()
+      )
+      .filter((s) => s.length > 0);
+    for (const stmt of statements) {
+      try {
+        await pool.query(stmt);
+      } catch (err) {
+        const errno = (err as { errno?: number })?.errno;
+        // 1061 = ER_DUP_KEYNAME (index already exists)
+        if (errno !== 1061) {
+          throw err;
+        }
+      }
     }
   }
 }
