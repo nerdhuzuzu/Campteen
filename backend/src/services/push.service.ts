@@ -63,8 +63,8 @@ export async function getOrCreateVapidKeys(): Promise<PushKeysRecord> {
 
   if (!publicKey || !privateKey) {
     const generated = webpush.generateVAPIDKeys();
-    publicKey = generated.publicKey;
-    privateKey = generated.privateKey;
+    publicKey = String(generated.publicKey);
+    privateKey = String(generated.privateKey);
     await execQuery(
       `INSERT IGNORE INTO system_settings (setting_key, setting_value)
        VALUES ('vapid_public_key', ?), ('vapid_private_key', ?)`,
@@ -72,13 +72,17 @@ export async function getOrCreateVapidKeys(): Promise<PushKeysRecord> {
     );
   }
 
-  cachedVapid = { publicKey, privateKey };
+  const resolvedKeys: PushKeysRecord = {
+    publicKey: String(publicKey),
+    privateKey: String(privateKey),
+  };
+  cachedVapid = resolvedKeys;
   webpush.setVapidDetails(
     process.env.VAPID_SUBJECT || "mailto:support@campteen.com",
-    publicKey,
-    privateKey
+    resolvedKeys.publicKey,
+    resolvedKeys.privateKey
   );
-  return cachedVapid;
+  return resolvedKeys;
 }
 
 export function hashEndpoint(endpoint: string): string {
