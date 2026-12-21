@@ -4,10 +4,10 @@ services:
     container_name: campteen-mysql
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${V2_DB_NAME:-campusbite_v2}
-      MYSQL_ROOT_PASSWORD: ${V2_DB_PASSWORD:-campteen_local_root}
+      MYSQL_DATABASE: ${CAMPTEEN_DB_NAME:-campteen}
+      MYSQL_ROOT_PASSWORD: ${CAMPTEEN_DB_PASSWORD:-campteen_local_root}
     ports:
-      - "${V2_DB_PORT:-3306}:3306"
+      - "${CAMPTEEN_DB_PORT:-3306}:3306"
     volumes:
       - campteen_mysql_data:/var/lib/mysql
     healthcheck:
@@ -29,16 +29,16 @@ services:
     environment:
       NODE_ENV: development
       PORT: 5002
-      V2_DB_HOST: mysql
-      V2_DB_PORT: 3306
-      V2_DB_USER: root
-      V2_DB_PASSWORD: ${V2_DB_PASSWORD:-campteen_local_root}
-      V2_DB_NAME: ${V2_DB_NAME:-campusbite_v2}
-      V2_DB_SSL: "false"
-      V2_JWT_SECRET: ${V2_JWT_SECRET:-campteen-local-compose-jwt-secret-key-2026}
-      V2_JWT_EXPIRES_IN: ${V2_JWT_EXPIRES_IN:-12h}
-      V2_CORS_ORIGINS: http://localhost:5174
-      V2_FRONTEND_URL: http://localhost:5174
+      CAMPTEEN_DB_HOST: mysql
+      CAMPTEEN_DB_PORT: 3306
+      CAMPTEEN_DB_USER: root
+      CAMPTEEN_DB_PASSWORD: ${CAMPTEEN_DB_PASSWORD:-campteen_local_root}
+      CAMPTEEN_DB_NAME: ${CAMPTEEN_DB_NAME:-campteen}
+      CAMPTEEN_DB_SSL: "false"
+      CAMPTEEN_JWT_SECRET: ${CAMPTEEN_JWT_SECRET:-campteen-local-compose-jwt-secret-key-2026}
+      CAMPTEEN_JWT_EXPIRES_IN: ${CAMPTEEN_JWT_EXPIRES_IN:-12h}
+      CAMPTEEN_CORS_ORIGINS: http://localhost:5174
+      CAMPTEEN_FRONTEND_URL: http://localhost:5174
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-campteen.zeal@gmail.com}

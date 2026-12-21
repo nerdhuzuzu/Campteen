@@ -16,29 +16,53 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, "..", "..", ".env") });
 
 function buildPoolOptions(): PoolOptions {
-  const dbUrl = (process.env.V2_DATABASE_URL || "").trim();
+  const dbUrl = (
+    process.env.CAMPTEEN_DATABASE_URL ||
+    process.env.V2_DATABASE_URL ||
+    ""
+  ).trim();
+  const dbHostEnv = (
+    process.env.CAMPTEEN_DB_HOST ||
+    process.env.V2_DB_HOST ||
+    ""
+  ).trim();
+  const dbSslEnv = (
+    process.env.CAMPTEEN_DB_SSL ||
+    process.env.V2_DB_SSL ||
+    ""
+  ).trim();
   const forceSsl =
-    process.env.V2_DB_SSL === "true" ||
-    process.env.V2_DB_SSL === "1" ||
+    dbSslEnv === "true" ||
+    dbSslEnv === "1" ||
     dbUrl.includes("ssl=") ||
     dbUrl.includes("tidbcloud.com") ||
-    (process.env.V2_DB_HOST || "").includes("tidbcloud.com");
+    dbHostEnv.includes("tidbcloud.com");
+
+  const rejectUnauth =
+    (process.env.CAMPTEEN_DB_SSL_REJECT_UNAUTHORIZED ??
+      process.env.V2_DB_SSL_REJECT_UNAUTHORIZED) !== "false";
 
   const sslConfig = forceSsl
     ? {
         minVersion: "TLSv1.2" as const,
-        rejectUnauthorized:
-          process.env.V2_DB_SSL_REJECT_UNAUTHORIZED !== "false",
+        rejectUnauthorized: rejectUnauth,
       }
     : undefined;
 
+  const poolLimit = Number(
+    process.env.CAMPTEEN_DB_POOL_LIMIT ||
+      process.env.V2_DB_POOL_LIMIT ||
+      12
+  );
+
   if (dbUrl) {
     const parsed = new URL(dbUrl);
-    const dbNameFromUrl = parsed.pathname.replace(/^\//, "") || "campusbite_v2";
-    // Enforce strict V1 / V2 isolation: never connect Campteen to V1's campus_canteen database
+    const dbNameFromUrl =
+      parsed.pathname.replace(/^\//, "") || "campteen";
+    // Isolation guard: prevent accidental connection to legacy database
     if (dbNameFromUrl === "campus_canteen") {
       throw new Error(
-        "CRITICAL ISOLATION BLOCK: V2_DATABASE_URL points to V1 database 'campus_canteen'. Campteen must use 'campusbite_v2'."
+        "CRITICAL ISOLATION BLOCK: Database URL points to legacy 'campus_canteen'. Campteen must use its dedicated 'campteen' database."
       );
     }
     return {
@@ -49,7 +73,7 @@ function buildPoolOptions(): PoolOptions {
       database: dbNameFromUrl,
       ssl: sslConfig,
       waitForConnections: true,
-      connectionLimit: Number(process.env.V2_DB_POOL_LIMIT || 12),
+      connectionLimit: poolLimit,
       queueLimit: 0,
       enableKeepAlive: true,
       keepAliveInitialDelay: 10000,
@@ -58,22 +82,33 @@ function buildPoolOptions(): PoolOptions {
     };
   }
 
-  const dbName = (process.env.V2_DB_NAME || "campusbite_v2").trim();
+  const dbName = (
+    process.env.CAMPTEEN_DB_NAME ||
+    process.env.V2_DB_NAME ||
+    "campteen"
+  ).trim();
   if (dbName === "campus_canteen") {
     throw new Error(
-      "CRITICAL ISOLATION BLOCK: V2_DB_NAME is set to V1 database 'campus_canteen'. Campteen must use 'campusbite_v2'."
+      "CRITICAL ISOLATION BLOCK: Database name is set to legacy 'campus_canteen'. Campteen must use its dedicated 'campteen' database."
     );
   }
 
   return {
-    host: process.env.V2_DB_HOST || "localhost",
-    port: Number(process.env.V2_DB_PORT || 3306),
-    user: process.env.V2_DB_USER || "root",
-    password: process.env.V2_DB_PASSWORD || "",
+    host: dbHostEnv || "localhost",
+    port: Number(
+      process.env.CAMPTEEN_DB_PORT || process.env.V2_DB_PORT || 3306
+    ),
+    user: (
+      process.env.CAMPTEEN_DB_USER ||
+      process.env.V2_DB_USER ||
+      "root"
+    ).trim(),
+    password:
+      process.env.CAMPTEEN_DB_PASSWORD ?? process.env.V2_DB_PASSWORD ?? "",
     database: dbName,
     ssl: sslConfig,
     waitForConnections: true,
-    connectionLimit: Number(process.env.V2_DB_POOL_LIMIT || 12),
+    connectionLimit: poolLimit,
     queueLimit: 0,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,

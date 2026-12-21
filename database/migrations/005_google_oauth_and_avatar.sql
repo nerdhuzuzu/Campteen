@@ -1,5 +1,5 @@
 -- =============================================================================
--- Campteen (campusbite_v2) — Migration 005: Google OAuth 2.0 & Avatar Support
+-- Campteen — Migration 005: Google OAuth 2.0 & Avatar Support
 -- Applied idempotently by ensureV2Schema() on startup / migration runs.
 -- =============================================================================
 

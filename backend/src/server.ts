@@ -87,7 +87,7 @@ app.get("/", (_req: Request, res: Response) => {
 app.get("/api/v2/health", async (_req: Request, res: Response) => {
   try {
     const dbRows = await queryRows("SELECT DATABASE() AS db");
-    const dbName = (dbRows[0] as { db?: string })?.db || "campusbite_v2";
+    const dbName = (dbRows[0] as { db?: string })?.db || "campteen";
     res.json({
       success: true,
       data: {

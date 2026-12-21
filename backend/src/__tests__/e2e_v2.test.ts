@@ -2,16 +2,16 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import nodemailer from "nodemailer";
 import { app, httpServer } from "../server.js";
-import { queryRows, execQuery, ensureV2Schema } from "../config/db.js";
+import { queryRows, execQuery, ensureV2Schema, dbConfig } from "../config/db.js";
 import {
   normalizeEmailAddress,
-  buildCampusBiteOtpEmailHtml,
+  buildCampteenOtpEmailHtml,
   setTestNodemailerTransport,
   OTP_EXPIRY_MINUTES,
   SMS_OTP_ENABLED,
 } from "../services/otp.service.js";
 
-describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regression Suite", () => {
+describe("Campteen — Email-Only Gmail SMTP OTP & End-to-End Regression Suite", () => {
   let adminToken = "";
   let customerEmailToken = "";
   let managerToken = "";
@@ -36,13 +36,13 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
 
   const testSuffix = Date.now().toString().slice(-6);
   const customer1Email = `cust1.${testSuffix}@gmail.com`;
-  const managerEmail = `mgr.${testSuffix}@campusbite-v2.test`;
-  const manager2Email = `mgr2.${testSuffix}@campusbite-v2.test`;
+  const managerEmail = `mgr.${testSuffix}@campteen.test`;
+  const manager2Email = `mgr2.${testSuffix}@campteen.test`;
 
   beforeAll(async () => {
     await ensureV2Schema();
     const rows = await queryRows("SELECT DATABASE() as db");
-    expect((rows[0] as any).db).toBe("campusbite_v2");
+    expect((rows[0] as any).db).toBe(dbConfig.database);
 
     // Configure an in-memory Nodemailer stream transport so we test the real Nodemailer sendMail pipeline
     // while verifying that the HTTP API never leaks or returns OTP codes.
@@ -183,7 +183,7 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
       expect(emailCheck.valid).toBe(true);
       expect(emailCheck.email).toBe("testuser@gmail.com");
 
-      const tpl = buildCampusBiteOtpEmailHtml({
+      const tpl = buildCampteenOtpEmailHtml({
         otpCode: "482910",
         purpose: "SIGNUP",
         recipientEmail: "testuser@gmail.com",
@@ -326,8 +326,13 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
         .post("/api/v2/auth/admin/login")
         .send({
           identifier:
-            process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@campusbite-v2.com",
-          password: process.env.BOOTSTRAP_ADMIN_PASSWORD || "AdminV2@2026!",
+            process.env.ADMIN_BOOTSTRAP_EMAIL ||
+            process.env.BOOTSTRAP_ADMIN_EMAIL ||
+            "admin@campteen.com",
+          password:
+            process.env.ADMIN_BOOTSTRAP_PASSWORD ||
+            process.env.BOOTSTRAP_ADMIN_PASSWORD ||
+            "ChangeMeAdmin@2026!",
         });
 
       expect(adminLogin.status).toBe(200);
@@ -349,7 +354,7 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
           type: "CAFE",
           location: "North Academic Quadrangle",
           description: "Specialty coffee, sourdough sandwiches, and hot bowls.",
-          contactEmail: "artisan@campusbite-v2.test",
+          contactEmail: "artisan@campteen.test",
           contactPhone: "+919900112233",
           openingTime: "08:00",
           closingTime: "21:00",
@@ -798,13 +803,14 @@ describe("CampusBite V2 — Final Email-Only Gmail SMTP OTP & End-to-End Regress
   });
 
   // =========================================================================
-  // TEST H — V1 AND V2 INDEPENDENCE VERIFICATION
+  // TEST H — DEDICATED DATABASE ISOLATION CHECK
   // =========================================================================
-  describe("Test H — CampusBite V1 and V2 Complete Independence", () => {
-    it("verifies V2 uses campusbite_v2 exclusively", async () => {
+  describe("Test H — Campteen Dedicated Database Isolation", () => {
+    it("verifies Campteen uses its dedicated configured schema exclusively", async () => {
       const healthRes = await request(app).get("/api/v2/health");
       expect(healthRes.status).toBe(200);
-      expect(healthRes.body.data.database).toBe("campusbite_v2");
+      expect(healthRes.body.data.database).toBe(dbConfig.database);
+      expect(healthRes.body.data.database).not.toBe("campus_canteen");
       expect(healthRes.body.data.status).toBe("connected");
     });
   });

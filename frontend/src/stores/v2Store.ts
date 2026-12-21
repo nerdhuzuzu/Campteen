@@ -157,7 +157,8 @@ export const useV2Store = create<V2State>()(
 
       setSession: (user, token) => {
         if (token) {
-          localStorage.setItem("campusbite_v2_token", token);
+          localStorage.setItem("campteen_token", token);
+          localStorage.removeItem("campusbite_v2_token");
           syncSocketAuthToken(token);
         }
         set({ user, isLoadingAuth: false });
@@ -175,6 +176,7 @@ export const useV2Store = create<V2State>()(
             void get().syncCartWithServer();
           }
         } catch {
+          localStorage.removeItem("campteen_token");
           localStorage.removeItem("campusbite_v2_token");
           syncSocketAuthToken(null);
           set({ user: null, isLoadingAuth: false });
@@ -187,6 +189,7 @@ export const useV2Store = create<V2State>()(
         } catch {
           // ignore
         }
+        localStorage.removeItem("campteen_token");
         localStorage.removeItem("campusbite_v2_token");
         syncSocketAuthToken(null);
         set({ user: null });
@@ -312,7 +315,7 @@ export const useV2Store = create<V2State>()(
       },
     }),
     {
-      name: "campusbite-v2-store",
+      name: "campteen-store",
       partialize: (s) => ({
         theme: s.theme,
         cart: s.cart,

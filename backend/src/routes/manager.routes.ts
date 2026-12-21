@@ -1936,7 +1936,7 @@ router.get("/analytics", async (req: Request, res: Response) => {
   });
 });
 
-// ── 7. Manager Outlet Operating Settings Update (V1 Feature Migration) ──────
+// ── 7. Manager Outlet Operating Settings Update ───────────────────────────
 router.patch("/settings", async (req: Request, res: Response) => {
   const canteenId = getAssignedCanteenId(req, res);
   if (!canteenId) return;

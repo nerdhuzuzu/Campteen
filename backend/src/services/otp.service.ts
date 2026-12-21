@@ -205,8 +205,6 @@ export function buildCampteenOtpEmailHtml(params: {
   return { subject, html, text };
 }
 
-export const buildCampusBiteOtpEmailHtml = buildCampteenOtpEmailHtml;
-
 export interface SendOtpResult {
   verificationId: string;
   target: string;

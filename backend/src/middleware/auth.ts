@@ -27,7 +27,11 @@ const DEV_EPHEMERAL_FALLBACK = "campteen-local-dev-secret-not-for-production";
 export const ACCESS_TOKEN_COOKIE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 function getJwtSecret(): string {
-  const secret = (process.env.V2_JWT_SECRET || "").trim();
+  const secret = (
+    process.env.CAMPTEEN_JWT_SECRET ||
+    process.env.V2_JWT_SECRET ||
+    ""
+  ).trim();
   const isProd = process.env.NODE_ENV === "production";
   if (isProd) {
     if (
@@ -37,7 +41,7 @@ function getJwtSecret(): string {
       secret.includes("v2-fallback-jwt-secret-key")
     ) {
       throw new Error(
-        "CRITICAL SECURITY ERROR: V2_JWT_SECRET must be set to a strong secret (>= 16 characters) in production."
+        "CRITICAL SECURITY ERROR: CAMPTEEN_JWT_SECRET (or V2_JWT_SECRET) must be set to a strong secret (>= 16 characters) in production."
       );
     }
     return secret;
@@ -46,7 +50,11 @@ function getJwtSecret(): string {
 }
 
 export function signAccessToken(payload: { id: string; role: V2Role }): string {
-  const expiresIn = (process.env.V2_JWT_EXPIRES_IN || "12h") as jwt.SignOptions["expiresIn"];
+  const expiresIn = (
+    process.env.CAMPTEEN_JWT_EXPIRES_IN ||
+    process.env.V2_JWT_EXPIRES_IN ||
+    "12h"
+  ) as jwt.SignOptions["expiresIn"];
   return jwt.sign(payload, getJwtSecret(), { expiresIn });
 }
 

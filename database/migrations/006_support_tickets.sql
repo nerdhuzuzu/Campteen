@@ -1,5 +1,5 @@
 -- =============================================================================
--- Campteen (campusbite_v2) — Migration 006: Customer Care Support Tickets
+-- Campteen — Migration 006: Customer Care Support Tickets
 -- Stores genuine student and guest support inquiries submitted via /customer-care.
 -- =============================================================================
 

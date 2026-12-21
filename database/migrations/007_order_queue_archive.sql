@@ -1,5 +1,5 @@
 -- =============================================================================
--- Campteen (campusbite_v2) — Migration 007: Live Order Queue Soft Archive
+-- Campteen — Migration 007: Live Order Queue Soft Archive
 -- Allows canteen managers to manually remove COMPLETED orders from the Live
 -- Order Queue without deleting orders, items, payments, or historical analytics.
 -- =============================================================================

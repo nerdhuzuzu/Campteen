@@ -2071,7 +2071,7 @@ router.put(
   }
 );
 
-// ── 12. Cross-Establishment Price Comparison (V1 Feature Migration) ─────────
+// ── 12. Cross-Establishment Price Comparison ─────────────────────────────
 router.get(
   "/public/menu/compare",
   async (req: Request, res: Response) => {

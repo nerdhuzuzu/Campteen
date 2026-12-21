@@ -11,29 +11,29 @@ services:
         value: production
       - key: PORT
         value: 5002
-      - key: V2_DB_NAME
-        value: campusbite_v2
-      - key: V2_DB_SSL
+      - key: CAMPTEEN_DB_NAME
+        value: campteen
+      - key: CAMPTEEN_DB_SSL
         value: "true"
-      - key: V2_JWT_EXPIRES_IN
+      - key: CAMPTEEN_JWT_EXPIRES_IN
         value: "12h"
-      - key: V2_DATABASE_URL
+      - key: CAMPTEEN_DATABASE_URL
         sync: false
-      - key: V2_DB_HOST
+      - key: CAMPTEEN_DB_HOST
         sync: false
-      - key: V2_DB_PORT
+      - key: CAMPTEEN_DB_PORT
         value: "4000"
-      - key: V2_DB_USER
+      - key: CAMPTEEN_DB_USER
         sync: false
-      - key: V2_DB_PASSWORD
+      - key: CAMPTEEN_DB_PASSWORD
         sync: false
-      - key: V2_JWT_SECRET
+      - key: CAMPTEEN_JWT_SECRET
         generateValue: true
-      - key: V2_REFRESH_SECRET
+      - key: CAMPTEEN_REFRESH_SECRET
         generateValue: true
-      - key: V2_FRONTEND_URL
+      - key: CAMPTEEN_FRONTEND_URL
         sync: false
-      - key: V2_CORS_ORIGINS
+      - key: CAMPTEEN_CORS_ORIGINS
         sync: false
       - key: SMTP_HOST
         value: smtp.gmail.com

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Campteen (campusbite_v2) — Migration 003: Composite Performance Indexes
+-- Campteen — Migration 003: Composite Performance Indexes
 -- Executed idempotently by ensureV2Schema() on startup / migration runs.
 -- =============================================================================
 

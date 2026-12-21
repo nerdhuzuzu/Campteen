@@ -1,16 +1,19 @@
 # Campteen — Centralized Campus Food Ordering & Canteen Management Platform
 
-Production-ready campus dining platform featuring role-based portals (**Customer**, **Canteen Manager**, **Administrator**), public outlet & menu browsing, Gmail SMTP Email OTP authentication, counter pickup token workflow (`WALLET` and `CASH` counter payment), digital wallet double-entry ledger, real-time Kitchen Display System (`Socket.IO`), smart ingredient inventory, Web Push notifications, verified order reviews, and MySQL analytics.
+**Repository:** `nerdhuzuzu/Campteen`
+
+Campteen is a full-stack campus dining platform featuring role-based portals (**Customer**, **Canteen Manager**, **Administrator**), public outlet & menu browsing, Gmail SMTP Email OTP and Google OAuth 2.0 authentication, counter pickup tokens (`WALLET` and `CASH` counter payments), a double-entry student wallet ledger, real-time Kitchen Display System (`Socket.IO`), live queue archival & Order History, smart ingredient inventory, Web Push notifications, verified order reviews, Customer Care ticketing, and MySQL analytics.
 
 ## Project Structure
 
-- `frontend/` — React + Vite + TypeScript + Tailwind CSS v4 + TanStack Query + Zustand + Recharts
-- `backend/` — Node.js + Express + TypeScript + MySQL (`mysql2`) + Socket.IO + Nodemailer
-- `database/` — Versioned MySQL schema/index migrations (`001`–`003`) & one-time admin bootstrap script
+- `frontend/` — React + Vite + TypeScript + Tailwind CSS v4 + TanStack Query + Zustand + Recharts (deployed to Vercel service **`campteen`**)
+- `backend/` — Node.js + Express + TypeScript + MySQL (`mysql2`) + Socket.IO + Nodemailer (deployed to Render service **`campteen-api`**)
+- `database/` — Versioned MySQL migrations (`001`–`007`) & administrator bootstrap script (`bootstrap_admin.ts`)
+- `documentation/` — Production setup & deployment guide ([DEPLOYMENT.md](documentation/DEPLOYMENT.md))
 
-## Database Naming & Compatibility Note
+## Database Configuration
 
-By default, Campteen connects to the MySQL schema **`campusbite_v2`** (configurable via `V2_DB_NAME` or `V2_DATABASE_URL` in `backend/.env`). Keeping `campusbite_v2` as the configurable default preserves full compatibility with existing local and deployed databases while strictly blocking accidental connection to legacy `campus_canteen`.
+Campteen uses the dedicated MySQL schema **`campteen`** in production (configurable via `CAMPTEEN_DB_NAME` or `CAMPTEEN_DATABASE_URL` in `backend/.env`). The backend automatically runs idempotent schema and index migrations (`ensureV2Schema`) on startup and isolates connections from any legacy `campus_canteen` schema.
 
 ## Quick Local Setup
 
@@ -18,7 +21,7 @@ By default, Campteen connects to the MySQL schema **`campusbite_v2`** (configura
 
 ```bash
 cd backend
-cp .env.example .env   # Fill MySQL, JWT (>= 16 chars in prod), and Gmail SMTP credentials
+cp .env.example .env   # Configure MySQL, CAMPTEEN_JWT_SECRET, and Gmail SMTP / Google OAuth credentials
 npm install
 npm run migrate
 npm run bootstrap:admin
@@ -29,7 +32,7 @@ npm run dev
 
 ```bash
 cd frontend
-cp .env.example .env   # Set VITE_PUBLIC_APP_URL and API endpoints
+cp .env.example .env   # Set VITE_PUBLIC_APP_URL, VITE_CAMPTEEN_API_URL, and VITE_CAMPTEEN_WS_URL
 npm install
 npm run dev
 ```
@@ -42,6 +45,16 @@ docker compose up --build
 
 - Frontend: `http://localhost:5174`
 - Backend Health: `http://localhost:5002/api/v2/health`
+
+## Production Deployment
+
+See the full production deployment runbook in [documentation/DEPLOYMENT.md](documentation/DEPLOYMENT.md) covering:
+1. Cloud MySQL / TiDB Cloud setup (`campteen`)
+2. Render backend deployment (`campteen-api`)
+3. Production database & admin provisioning
+4. Vercel frontend deployment (`campteen`)
+5. CORS & Google OAuth configuration
+6. End-to-end production verification
 
 ## Testing & Verification
 

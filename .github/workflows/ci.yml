@@ -15,7 +15,7 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: ci_root_password
-          MYSQL_DATABASE: campusbite_v2
+          MYSQL_DATABASE: campteen
         ports:
           - 3306:3306
         options: >-
@@ -27,13 +27,13 @@ jobs:
     env:
       NODE_ENV: test
       PORT: 5002
-      V2_DB_HOST: 127.0.0.1
-      V2_DB_PORT: 3306
-      V2_DB_USER: root
-      V2_DB_PASSWORD: ci_root_password
-      V2_DB_NAME: campusbite_v2
-      V2_DB_SSL: "false"
-      V2_JWT_SECRET: ci-campteen-test-jwt-secret-key-2026
+      CAMPTEEN_DB_HOST: 127.0.0.1
+      CAMPTEEN_DB_PORT: 3306
+      CAMPTEEN_DB_USER: root
+      CAMPTEEN_DB_PASSWORD: ci_root_password
+      CAMPTEEN_DB_NAME: campteen
+      CAMPTEEN_DB_SSL: "false"
+      CAMPTEEN_JWT_SECRET: ci-campteen-test-jwt-secret-key-2026
       ADMIN_BOOTSTRAP_EMAIL: admin@campteen-ci.test
       ADMIN_BOOTSTRAP_PASSWORD: CiAdminPassword@2026!
       ADMIN_BOOTSTRAP_NAME: CI Platform Admin
@@ -49,9 +49,10 @@ jobs:
 
       - name: Validate base SQL migrations against MySQL 8.0
         run: |
-          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campusbite_v2 < database/migrations/001_initial_schema.sql
-          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campusbite_v2 < database/migrations/002_six_features_upgrade.sql
-          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campusbite_v2 < database/migrations/004_ai_assistant_and_cart.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campteen < database/migrations/001_initial_schema.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campteen < database/migrations/002_six_features_upgrade.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campteen < database/migrations/004_ai_assistant_and_cart.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -pci_root_password campteen < database/migrations/006_support_tickets.sql
 
       - name: Install backend dependencies
         working-directory: backend

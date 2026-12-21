@@ -11,7 +11,7 @@ import {
   setCustomPushSenderForTest,
 } from "../services/push.service.js";
 
-describe("Campteen (CampusBite V2) — Six Major Features Integration Suite", () => {
+describe("Campteen — Six Major Features Integration Suite", () => {
   let adminToken = "";
   let customerToken = "";
   let customerUserId = "";
@@ -31,8 +31,8 @@ describe("Campteen (CampusBite V2) — Six Major Features Integration Suite", ()
   const capturedOtps: Record<string, string> = {};
   const suffix = `6f${Date.now().toString().slice(-6)}`;
   const customerEmail = `six.cust.${suffix}@gmail.com`;
-  const managerEmail = `six.mgr1.${suffix}@campusbite-v2.test`;
-  const manager2Email = `six.mgr2.${suffix}@campusbite-v2.test`;
+  const managerEmail = `six.mgr1.${suffix}@campteen.test`;
+  const manager2Email = `six.mgr2.${suffix}@campteen.test`;
 
   beforeAll(async () => {
     await ensureV2Schema();
@@ -55,8 +55,13 @@ describe("Campteen (CampusBite V2) — Six Major Features Integration Suite", ()
       .post("/api/v2/auth/admin/login")
       .send({
         identifier:
-          process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@campusbite-v2.com",
-        password: process.env.BOOTSTRAP_ADMIN_PASSWORD || "AdminV2@2026!",
+          process.env.ADMIN_BOOTSTRAP_EMAIL ||
+          process.env.BOOTSTRAP_ADMIN_EMAIL ||
+          "admin@campteen.com",
+        password:
+          process.env.ADMIN_BOOTSTRAP_PASSWORD ||
+          process.env.BOOTSTRAP_ADMIN_PASSWORD ||
+          "ChangeMeAdmin@2026!",
       });
     expect(adminLogin.status).toBe(200);
     adminToken = adminLogin.body.data.token;

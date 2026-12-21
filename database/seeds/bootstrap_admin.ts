@@ -2,8 +2,7 @@
  * Campteen — Secure Environment-Driven Administrator Bootstrap
  *
  * Rules:
- * - Never seeds demo establishments (No Canteen 1, Canteen 2, Cafe 1, Cafe 2, Dabeli Stall).
- * - Never seeds demo food items, orders, or fake analytics.
+ * - Never seeds demo establishments, food items, orders, or fake analytics.
  * - Reads ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD, ADMIN_BOOTSTRAP_NAME from .env.
  */
 import crypto from "node:crypto";
@@ -11,7 +10,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
-import { pool, ensureV2Schema, queryRows, execQuery } from "../../backend/src/config/db.js";
+import {
+  pool,
+  dbConfig,
+  ensureV2Schema,
+  queryRows,
+  execQuery,
+} from "../../backend/src/config/db.js";
 import type { RowDataPacket } from "mysql2/promise";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -48,7 +53,9 @@ async function main() {
       "UPDATE users SET full_name = ?, password_hash = ?, role_id = ?, status = 'ACTIVE', email_verified = 1 WHERE id = ?",
       [fullName, passwordHash, adminRoleId, existing[0].id]
     );
-    console.log(`✔ Updated bootstrap administrator (${email}) in campusbite_v2`);
+    console.log(
+      `✔ Updated bootstrap administrator (${email}) in ${dbConfig.database}`
+    );
   } else {
     const id = crypto.randomUUID();
     await execQuery(
@@ -61,7 +68,9 @@ async function main() {
        VALUES (?, ?, 'ADMIN', 'USER', ?, 'BOOTSTRAP_ADMIN', ?, ?)`,
       [crypto.randomUUID(), id, id, fullName, JSON.stringify({ email })]
     );
-    console.log(`✔ Created bootstrap administrator (${email}) in campusbite_v2`);
+    console.log(
+      `✔ Created bootstrap administrator (${email}) in ${dbConfig.database}`
+    );
   }
 }
 

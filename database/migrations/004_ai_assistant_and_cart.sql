@@ -1,5 +1,5 @@
 -- =============================================================================
--- Campteen (campusbite_v2) — Migration 004: Persistent Server Cart & AI Sessions
+-- Campteen — Migration 004: Persistent Server Cart & AI Sessions
 -- Supports unified multi-item batch cart transactions, idempotency, and chat memory.
 -- =============================================================================
 

@@ -1,15 +1,26 @@
 import axios from "axios";
 import { io, type Socket } from "socket.io-client";
 
-const rawApiBase = (import.meta.env.VITE_V2_API_URL || "/api/v2").trim();
+const rawApiBase = (
+  import.meta.env.VITE_CAMPTEEN_API_URL ||
+  import.meta.env.VITE_V2_API_URL ||
+  "/api/v2"
+).trim();
 
 export const apiV2 = axios.create({
   baseURL: rawApiBase,
   withCredentials: true,
 });
 
+function readStoredToken(): string | null {
+  return (
+    localStorage.getItem("campteen_token") ||
+    localStorage.getItem("campusbite_v2_token")
+  );
+}
+
 apiV2.interceptors.request.use((config) => {
-  const token = localStorage.getItem("campusbite_v2_token");
+  const token = readStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -20,7 +31,11 @@ apiV2.interceptors.request.use((config) => {
  * Resolves the backend origin for Socket.IO and relative media URLs (/api/v2/public/media/:id or /uploads/:file).
  */
 export function resolveBackendOrigin(): string {
-  const wsEnv = (import.meta.env.VITE_V2_WS_URL || "").trim();
+  const wsEnv = (
+    import.meta.env.VITE_CAMPTEEN_WS_URL ||
+    import.meta.env.VITE_V2_WS_URL ||
+    ""
+  ).trim();
   if (wsEnv) return wsEnv.replace(/\/+$/, "");
 
   if (rawApiBase.startsWith("http://") || rawApiBase.startsWith("https://")) {
@@ -46,7 +61,7 @@ let socketV2: Socket | null = null;
 
 export function getSocketV2(): Socket {
   if (!socketV2) {
-    const token = localStorage.getItem("campusbite_v2_token");
+    const token = readStoredToken();
     socketV2 = io(resolveBackendOrigin(), {
       withCredentials: true,
       auth: { token },

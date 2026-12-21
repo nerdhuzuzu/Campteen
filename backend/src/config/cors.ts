@@ -7,7 +7,9 @@ const DEV_DEFAULT_ORIGINS = ["http://localhost:5174"];
 export function getAllowedOrigins(): string[] {
   const isProd = process.env.NODE_ENV === "production";
   const rawList = [
+    process.env.CAMPTEEN_CORS_ORIGINS || "",
     process.env.V2_CORS_ORIGINS || "",
+    process.env.CAMPTEEN_FRONTEND_URL || "",
     process.env.V2_FRONTEND_URL || "",
     process.env.VITE_PUBLIC_APP_URL || "",
   ]

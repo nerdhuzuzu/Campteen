@@ -1,5 +1,5 @@
 -- =============================================================================
--- CampusBite V2 — Normalized Relational MySQL Schema (campusbite_v2)
+-- Campteen — Normalized Relational MySQL Schema (campteen)
 -- Clean Database Architecture: Zero Demo Establishments, Zero Fake Records
 -- =============================================================================
 

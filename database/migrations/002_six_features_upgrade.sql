@@ -1,5 +1,5 @@
 -- =============================================================================
--- Campteen (campusbite_v2) — Migration 002: Six Major Features Upgrade
+-- Campteen — Migration 002: Six Major Features Upgrade
 -- Safe, additive, reversible schema extensions. Preserves all existing records.
 -- =============================================================================
 
