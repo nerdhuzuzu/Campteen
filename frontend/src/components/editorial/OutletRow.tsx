@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ArrowRight, Clock, Star } from "lucide-react";
 import { resolveOutletThumb } from "@/lib/dishImages";
 import { StatusPill } from "./StatusPill";
@@ -22,9 +23,15 @@ interface OutletRowProps {
   outlet: EditorialOutletData;
   isActive?: boolean;
   onSelect: () => void;
+  onPrefetch?: () => void;
 }
 
-export function OutletRow({ outlet, isActive = false, onSelect }: OutletRowProps) {
+export const OutletRow = memo(function OutletRow({
+  outlet,
+  isActive = false,
+  onSelect,
+  onPrefetch,
+}: OutletRowProps) {
   const isOpen = (outlet.status || "ACTIVE") === "ACTIVE";
   const ratingCount = Number(outlet.total_reviews || 0);
   const crowdLabel =
@@ -38,6 +45,8 @@ export function OutletRow({ outlet, isActive = false, onSelect }: OutletRowProps
     <button
       type="button"
       onClick={onSelect}
+      onMouseEnter={onPrefetch}
+      onFocus={onPrefetch}
       className={`group flex w-full flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border py-5 px-2 sm:px-4 text-left transition-colors duration-150 ease-unslop ${
         isActive
           ? "bg-card"
@@ -49,6 +58,9 @@ export function OutletRow({ outlet, isActive = false, onSelect }: OutletRowProps
           <img
             src={resolveOutletThumb(outlet.logo_url, outlet.type)}
             alt={outlet.name}
+            width={48}
+            height={48}
+            decoding="async"
             className="h-full w-full object-cover"
           />
         </div>
@@ -102,4 +114,4 @@ export function OutletRow({ outlet, isActive = false, onSelect }: OutletRowProps
       </div>
     </button>
   );
-}
+});

@@ -6,6 +6,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
+import { invalidatePublicCatalogCache } from "../services/publicCache.service.js";
 
 const router = Router();
 
@@ -457,6 +458,7 @@ router.post("/establishments", async (req: Request, res: Response) => {
       establishment: created,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.status(201).json({
     success: true,
@@ -600,6 +602,7 @@ router.put("/establishments/:id", async (req: Request, res: Response) => {
       establishment: updated,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.json({
     success: true,
@@ -687,6 +690,7 @@ router.patch(
         establishment: updated,
       });
     }
+    invalidatePublicCatalogCache(canteenId);
 
     res.json({
       success: true,
@@ -761,6 +765,7 @@ router.delete("/establishments/:id", async (req: Request, res: Response) => {
         canteenId,
       });
     }
+    invalidatePublicCatalogCache(canteenId);
 
     res.json({
       success: true,
@@ -795,6 +800,7 @@ router.delete("/establishments/:id", async (req: Request, res: Response) => {
       canteenId,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.json({
     success: true,
@@ -1258,6 +1264,8 @@ router.patch("/reviews/:id/moderate", async (req: Request, res: Response) => {
       req.ip,
     ]
   );
+
+  invalidatePublicCatalogCache(String(existing.canteen_id));
 
   res.json({
     success: true,

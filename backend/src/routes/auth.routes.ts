@@ -524,6 +524,15 @@ router.post(
           return;
         }
 
+        if (existing.google_sub && String(existing.google_sub) !== profile.sub) {
+          res.status(403).json({
+            success: false,
+            error: "This email is already linked to a different Google account.",
+            code: "GOOGLE_ACCOUNT_MISMATCH",
+          });
+          return;
+        }
+
         userId = String(existing.id);
         fullName = String(existing.full_name || "").trim() || profile.name;
         phone = existing.phone ? String(existing.phone) : null;

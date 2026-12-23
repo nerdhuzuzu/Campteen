@@ -99,6 +99,15 @@ describe("Campteen — Google OAuth 2.0, RBAC Isolation & OTP Sender (campteen.z
           emailVerified: true,
         };
       }
+      if (idToken === "tok-unprovisioned-google-user") {
+        return {
+          sub: `google-sub-unknown-${suffix}`,
+          email: `unknown.${suffix}@gmail.com`,
+          name: "Random Stranger",
+          picture: null,
+          emailVerified: true,
+        };
+      }
       throw new GoogleAuthError("Invalid or expired Google token", 401, "INVALID_GOOGLE_TOKEN");
     });
   });
@@ -243,5 +252,23 @@ describe("Campteen — Google OAuth 2.0, RBAC Isolation & OTP Sender (campteen.z
     expect(capturedFromHeaders[0]).toContain("campteen.zeal@gmail.com");
 
     await execQuery("DELETE FROM otp_verifications WHERE target = ?", [otpRecipient]);
+  });
+
+  it("6. Restricts Google Sign-In strictly to Customers only (Manager & Admin Google endpoints unavailable)", async () => {
+    const mgrGoogleRes = await request(app)
+      .post("/api/v2/auth/manager/google")
+      .send({ idToken: "tok-manager-escalation-attempt" });
+    expect(mgrGoogleRes.status).toBe(404);
+
+    const admGoogleRes = await request(app)
+      .post("/api/v2/auth/admin/google")
+      .send({ idToken: "tok-admin-escalation-attempt" });
+    expect(admGoogleRes.status).toBe(404);
+
+    const mgrCustAttempt = await request(app)
+      .post("/api/v2/auth/customer/google")
+      .send({ idToken: "tok-manager-escalation-attempt" });
+    expect(mgrCustAttempt.status).toBe(403);
+    expect(mgrCustAttempt.body.code).toBe("ROLE_NOT_ALLOWED_FOR_GOOGLE_AUTH");
   });
 });

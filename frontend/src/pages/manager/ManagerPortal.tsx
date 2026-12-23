@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -39,18 +39,18 @@ import {
   Archive,
   Eye,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
 import toast from "react-hot-toast";
+
+const ManagerPeakHoursChart = lazy(() =>
+  import("@/components/manager/ManagerAnalyticsCharts").then((m) => ({
+    default: m.ManagerPeakHoursChart,
+  }))
+);
+const ManagerRevenueCharts = lazy(() =>
+  import("@/components/manager/ManagerAnalyticsCharts").then((m) => ({
+    default: m.ManagerRevenueCharts,
+  }))
+);
 import { apiV2, formatINR, getSocketV2, resolveMediaUrl } from "@/lib/api";
 import { resolveDishPhoto } from "@/lib/dishImages";
 import { exportRowsToCsv, exportRowsToExcel } from "@/lib/exportReport";
@@ -345,6 +345,8 @@ export function ManagerPortal() {
 
   const analyticsQuery = useQuery({
     queryKey: ["v2-mgr-analytics", analyticsPeriod, startDate, endDate],
+    enabled: tab === "overview" || tab === "analytics" || tab === "settings",
+    staleTime: 25_000,
     queryFn: async () =>
       (
         await apiV2.get("/manager/analytics", {
@@ -372,8 +374,10 @@ export function ManagerPortal() {
 
   const ordersQuery = useQuery({
     queryKey: ["v2-mgr-orders"],
+    enabled: tab === "overview" || tab === "orders",
+    staleTime: 10_000,
     queryFn: async () => (await apiV2.get("/manager/orders")).data.data,
-    refetchInterval: 8000,
+    refetchInterval: tab === "orders" ? 8000 : false,
   });
 
   const historyQuery = useQuery<{
@@ -419,21 +423,29 @@ export function ManagerPortal() {
 
   const categoriesQuery = useQuery({
     queryKey: ["v2-mgr-categories"],
+    enabled: tab === "menu" || tab === "overview",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/manager/categories")).data.data,
   });
 
   const menuQuery = useQuery<MenuItemRecord[]>({
     queryKey: ["v2-mgr-menu"],
+    enabled: tab === "menu" || tab === "overview" || tab === "inventory",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/manager/menu")).data.data,
   });
 
   const inventoryQuery = useQuery({
     queryKey: ["v2-mgr-inventory"],
+    enabled: tab === "inventory" || tab === "overview",
+    staleTime: 25_000,
     queryFn: async () => (await apiV2.get("/manager/inventory")).data.data,
   });
 
   const recipesQuery = useQuery({
     queryKey: ["v2-mgr-recipes"],
+    enabled: tab === "inventory" || tab === "menu",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/manager/recipes")).data.data,
   });
 
@@ -458,6 +470,8 @@ export function ManagerPortal() {
     };
   }>({
     queryKey: ["v2-mgr-reviews"],
+    enabled: tab === "reviews" || tab === "overview",
+    staleTime: 30_000,
     queryFn: async () => {
       const res = await apiV2.get("/manager/reviews");
       return {
@@ -2815,21 +2829,15 @@ export function ManagerPortal() {
                     Peak Ordering Hours
                   </h3>
                   <div className="mt-4 h-56">
-                    {(analyticsQuery.data?.peakHours ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No hourly order activity in selected window
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={analyticsQuery.data.peakHours}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Bar dataKey="orders" fill="#5f8787" radius={[6, 6, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
+                    <Suspense
+                      fallback={
+                        <div className="h-full rounded bg-muted/40 animate-pulse" />
+                      }
+                    >
+                      <ManagerPeakHoursChart
+                        data={analyticsQuery.data?.peakHours}
+                      />
+                    </Suspense>
                   </div>
                 </div>
 
@@ -2907,64 +2915,16 @@ export function ManagerPortal() {
                 </div>
               </div>
 
-              {/* Revenue Trend & Category Revenue Charts */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-semibold text-foreground">
-                    Daily Sales Revenue Trend
-                  </h3>
-                  <div className="mt-4 h-64">
-                    {(analyticsQuery.data?.revenueTrend ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No revenue data in selected window
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={analyticsQuery.data.revenueTrend}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="day" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Line
-                            type="monotone"
-                            dataKey="revenue"
-                            stroke="#5f8787"
-                            strokeWidth={2.5}
-                            dot={{ r: 3 }}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-semibold text-foreground">
-                    Category-Wise Revenue & Peak Ordering Hours
-                  </h3>
-                  <div className="mt-4 h-64">
-                    {(analyticsQuery.data?.categoryRevenue ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No category sales recorded yet
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={analyticsQuery.data.categoryRevenue}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="category_name" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Bar
-                            dataKey="revenue"
-                            fill="#e78a53"
-                            radius={[8, 8, 0, 0]}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <Suspense
+                fallback={
+                  <div className="h-64 rounded-sm border border-border bg-muted/40 animate-pulse" />
+                }
+              >
+                <ManagerRevenueCharts
+                  revenueTrend={analyticsQuery.data?.revenueTrend}
+                  categoryRevenue={analyticsQuery.data?.categoryRevenue}
+                />
+              </Suspense>
 
               {/* Best & Lowest Selling Dishes + Inventory Reorder Recommendations */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

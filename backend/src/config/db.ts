@@ -241,36 +241,41 @@ export async function ensureV2Schema(): Promise<void> {
     }
   }
 
-  // Apply idempotent composite index statements from 003_performance_indexes.sql
-  const perfMigrationPath = path.resolve(
-    __dirname,
-    "..",
-    "..",
-    "..",
-    "database",
-    "migrations",
-    "003_performance_indexes.sql"
-  );
-  if (fs.existsSync(perfMigrationPath)) {
-    const perfSql = fs.readFileSync(perfMigrationPath, "utf8");
-    const statements = perfSql
-      .split(";")
-      .map((s) =>
-        s
-          .split("\n")
-          .filter((line) => !line.trimStart().startsWith("--"))
-          .join("\n")
-          .trim()
-      )
-      .filter((s) => s.length > 0);
-    for (const stmt of statements) {
-      try {
-        await pool.query(stmt);
-      } catch (err) {
-        const errno = (err as { errno?: number })?.errno;
-        // 1061 = ER_DUP_KEYNAME (index already exists)
-        if (errno !== 1061) {
-          throw err;
+  // Apply idempotent composite index statements from 003 & 008 performance index migrations
+  for (const idxFile of [
+    "003_performance_indexes.sql",
+    "008_menu_and_image_indexes.sql",
+  ]) {
+    const perfMigrationPath = path.resolve(
+      __dirname,
+      "..",
+      "..",
+      "..",
+      "database",
+      "migrations",
+      idxFile
+    );
+    if (fs.existsSync(perfMigrationPath)) {
+      const perfSql = fs.readFileSync(perfMigrationPath, "utf8");
+      const statements = perfSql
+        .split(";")
+        .map((s) =>
+          s
+            .split("\n")
+            .filter((line) => !line.trimStart().startsWith("--"))
+            .join("\n")
+            .trim()
+        )
+        .filter((s) => s.length > 0);
+      for (const stmt of statements) {
+        try {
+          await pool.query(stmt);
+        } catch (err) {
+          const errno = (err as { errno?: number })?.errno;
+          // 1061 = ER_DUP_KEYNAME (index already exists)
+          if (errno !== 1061) {
+            throw err;
+          }
         }
       }
     }

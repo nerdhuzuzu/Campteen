@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -43,18 +50,11 @@ import {
   MessageSquare,
   Pencil,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
 import toast from "react-hot-toast";
+
+const CustomerSpendingCharts = lazy(
+  () => import("@/components/customer/CustomerSpendingCharts")
+);
 import { apiV2, formatINR, getSocketV2, resolveMediaUrl } from "@/lib/api";
 import { resolveDishPhoto } from "@/lib/dishImages";
 import { OutletRow } from "@/components/editorial/OutletRow";
@@ -326,14 +326,25 @@ export function CustomerPortal() {
     reason: string;
   }>({ open: false, reason: "" });
   const [search, setSearch] = useState("");
-  const [menuSearch, setMenuSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [menuSearch, setMenuSearch] = useState(
+    () => searchParams.get("search") || ""
+  );
+  const deferredMenuSearch = useDeferredValue(menuSearch);
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [dietFilter, setDietFilter] = useState("ALL");
   const [maxPriceFilter, setMaxPriceFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [selectedCanteenId, setSelectedCanteenId] = useState<string | null>(
-    null
+    () => searchParams.get("canteen")
   );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [detailDish, setDetailDish] = useState<MenuItemRecord | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<CustomerOrderRecord | null>(
     null
@@ -428,12 +439,13 @@ export function CustomerPortal() {
   }, [queryClient]);
 
   const establishmentsQuery = useQuery<ActiveEstablishment[]>({
-    queryKey: ["v2-public-establishments", search, typeFilter],
+    queryKey: ["v2-public-establishments", debouncedSearch, typeFilter],
+    staleTime: 30_000,
     queryFn: async () =>
       (
         await apiV2.get("/public/establishments", {
           params: {
-            ...(search ? { search } : {}),
+            ...(debouncedSearch ? { search: debouncedSearch } : {}),
             ...(typeFilter !== "ALL" ? { type: typeFilter } : {}),
           },
         })
@@ -446,14 +458,26 @@ export function CustomerPortal() {
   const menuQuery = useQuery({
     queryKey: ["v2-public-menu", activeCanteenId],
     enabled: !!activeCanteenId,
+    staleTime: 60_000,
     queryFn: async () =>
       (await apiV2.get(`/public/establishments/${activeCanteenId}/menu`)).data
         .data,
   });
 
+  const prefetchOutletMenu = (canteenId: string) => {
+    void queryClient.prefetchQuery({
+      queryKey: ["v2-public-menu", canteenId],
+      staleTime: 60_000,
+      queryFn: async () =>
+        (await apiV2.get(`/public/establishments/${canteenId}/menu`)).data
+          .data,
+    });
+  };
+
   const compareMenuQuery = useQuery<MenuItemRecord[]>({
     queryKey: ["v2-compare-menu", compareKeyword],
     enabled: compareModalOpen,
+    staleTime: 30_000,
     queryFn: async () =>
       (
         await apiV2.get("/public/menu/compare", {
@@ -464,14 +488,16 @@ export function CustomerPortal() {
 
   const ordersQuery = useQuery({
     queryKey: ["v2-customer-orders", user?.id],
-    enabled: !isGuest,
+    enabled: !isGuest && (tab === "orders" || tab === "browse"),
+    staleTime: 25_000,
     queryFn: async () => (await apiV2.get("/customer/orders")).data.data,
-    refetchInterval: 8000,
+    refetchInterval: tab === "orders" ? 10_000 : false,
   });
 
   const walletQuery = useQuery({
     queryKey: ["v2-customer-wallet", user?.id],
-    enabled: !isGuest,
+    enabled: !isGuest && (tab === "browse" || tab === "wallet"),
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/customer/wallet")).data.data,
   });
 
@@ -483,7 +509,8 @@ export function CustomerPortal() {
       customStartDate,
       customEndDate,
     ],
-    enabled: !isGuest,
+    enabled: !isGuest && (tab === "spending" || tab === "profile"),
+    staleTime: 60_000,
     queryFn: async () =>
       (
         await apiV2.get("/customer/spending-analytics", {
@@ -499,7 +526,8 @@ export function CustomerPortal() {
 
   const aiRecsQuery = useQuery<MenuItemRecord[]>({
     queryKey: ["v2-ai-recommendations", user?.id],
-    enabled: !isGuest,
+    enabled: !isGuest && tab === "ai",
+    staleTime: 60_000,
     queryFn: async () => (await apiV2.get("/ai/recommendations")).data.data,
   });
 
@@ -508,13 +536,15 @@ export function CustomerPortal() {
     activeSubscriptionsCount: number;
   }>({
     queryKey: ["v2-customer-push-status", user?.id],
-    enabled: !isGuest,
+    enabled: !isGuest && (tab === "orders" || tab === "profile"),
+    staleTime: 60_000,
     queryFn: async () => (await apiV2.get("/customer/push/status")).data.data,
   });
 
   const myReviewsQuery = useQuery<CustomerReviewRecord[]>({
     queryKey: ["v2-customer-reviews-mine", user?.id],
-    enabled: !isGuest,
+    enabled: !isGuest && tab === "orders",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/customer/reviews/mine")).data.data,
   });
 
@@ -944,27 +974,32 @@ export function CustomerPortal() {
   };
 
   const establishments = establishmentsQuery.data ?? [];
-  const selectedEst = menuQuery.data?.establishment;
+  const activeEstablishmentFallback = useMemo(
+    () => establishments.find((e) => e.id === activeCanteenId),
+    [establishments, activeCanteenId]
+  );
+  const selectedEst = menuQuery.data?.establishment ?? activeEstablishmentFallback;
   const categories = menuQuery.data?.categories ?? [];
   const rawMenuItems: MenuItemRecord[] = menuQuery.data?.items ?? [];
 
-  const filteredMenuItems = rawMenuItems.filter((item) => {
-    if (dietFilter !== "ALL" && item.dietary_type !== dietFilter) return false;
-    if (categoryFilter !== "ALL" && item.category_id !== categoryFilter)
-      return false;
-    if (maxPriceFilter && Number(item.price) > Number(maxPriceFilter))
-      return false;
-    if (
-      menuSearch.trim() &&
-      !item.name.toLowerCase().includes(menuSearch.trim().toLowerCase()) &&
-      !(item.description || "")
-        .toLowerCase()
-        .includes(menuSearch.trim().toLowerCase())
-    ) {
-      return false;
-    }
-    return true;
-  });
+  const filteredMenuItems = useMemo(() => {
+    const q = deferredMenuSearch.trim().toLowerCase();
+    return rawMenuItems.filter((item) => {
+      if (dietFilter !== "ALL" && item.dietary_type !== dietFilter) return false;
+      if (categoryFilter !== "ALL" && item.category_id !== categoryFilter)
+        return false;
+      if (maxPriceFilter && Number(item.price) > Number(maxPriceFilter))
+        return false;
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !(item.description || "").toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [rawMenuItems, dietFilter, categoryFilter, maxPriceFilter, deferredMenuSearch]);
 
   const orders = ordersQuery.data ?? [];
   const activeOrdersCount = orders.filter((o: { status: string }) =>
@@ -1343,6 +1378,7 @@ export function CustomerPortal() {
                             key={est.id}
                             outlet={est}
                             isActive={est.id === activeCanteenId}
+                            onPrefetch={() => prefetchOutletMenu(est.id)}
                             onSelect={() => {
                               setSelectedCanteenId(est.id);
                               setCategoryFilter("ALL");
@@ -1608,7 +1644,27 @@ export function CustomerPortal() {
                           </div>
                         )}
 
-                        {filteredMenuItems.length === 0 ? (
+                        {menuQuery.isLoading ? (
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-busy="true" aria-label="Loading menu dishes">
+                            {Array.from({ length: 6 }).map((_, idx) => (
+                              <div
+                                key={idx}
+                                className="flex flex-col border border-border bg-card overflow-hidden animate-pulse"
+                              >
+                                <div className="aspect-[4/3] w-full bg-muted/60" />
+                                <div className="p-4 sm:p-5 space-y-3">
+                                  <div className="h-3 w-20 bg-muted/60 rounded" />
+                                  <div className="h-5 w-2/3 bg-muted/60 rounded" />
+                                  <div className="h-3 w-full bg-muted/50 rounded" />
+                                  <div className="pt-2 flex items-center justify-between border-t border-border">
+                                    <div className="h-3 w-16 bg-muted/60 rounded" />
+                                    <div className="h-8 w-24 rounded-full bg-muted/60" />
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : filteredMenuItems.length === 0 ? (
                           <div className="py-12 text-center space-y-2">
                             <UtensilsCrossed
                               className="mx-auto h-7 w-7 text-muted-foreground"
@@ -1636,12 +1692,13 @@ export function CustomerPortal() {
                           </div>
                         ) : (
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            {filteredMenuItems.map((item) => {
+                            {filteredMenuItems.map((item, idx) => {
                               const inCart = cart.find((c) => c.id === item.id);
                               return (
                                 <FoodCard
                                   key={item.id}
                                   item={item}
+                                  priority={idx < 4}
                                   inCartQty={inCart?.quantity ?? 0}
                                   onInspect={() => setDetailDish(item)}
                                   onAdd={() =>
@@ -2452,168 +2509,21 @@ export function CustomerPortal() {
                 </form>
               </div>
 
-              {/* Charts: Daily Trend & Outlet/Category Breakdown */}
-              <div className="space-y-6 lg:col-span-7">
-                <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-semibold tracking-tight text-foreground">
-                      Daily spending trend ({selectedMonth})
-                    </h2>
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                      {spending?.dailyBreakdown?.length ?? 0} active days
-                    </span>
+              {/* Charts: Lazy-Loaded Recharts Daily Trend & Outlet/Category Breakdown */}
+              <Suspense
+                fallback={
+                  <div className="lg:col-span-7 space-y-6">
+                    <div className="h-80 rounded-xl border border-border bg-muted/40 animate-pulse" />
                   </div>
-                  {(spending?.dailyBreakdown ?? []).length === 0 ? (
-                    <p className="py-16 text-center text-xs text-muted-foreground">
-                      No orders recorded in this period yet.
-                    </p>
-                  ) : (
-                    <div className="h-72 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={spending?.dailyBreakdown}>
-                          <CartesianGrid
-                            stroke="var(--border)"
-                            strokeDasharray="3 3"
-                            vertical={false}
-                          />
-                          <XAxis
-                            dataKey="date"
-                            fontSize={11}
-                            stroke="var(--muted-foreground)"
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <YAxis
-                            fontSize={11}
-                            stroke="var(--muted-foreground)"
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: "var(--card)",
-                              borderColor: "var(--border)",
-                              borderRadius: "8px",
-                              fontSize: "12px",
-                              color: "var(--foreground)",
-                            }}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey="amount"
-                            stroke="var(--primary)"
-                            strokeWidth={2}
-                            dot={{ r: 3, fill: "var(--primary)" }}
-                            activeDot={{ r: 5 }}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      By outlet
-                    </h3>
-                    {(spending?.establishmentSpending ?? []).length === 0 ? (
-                      <p className="py-8 text-center text-xs text-muted-foreground">
-                        No outlet data yet.
-                      </p>
-                    ) : (
-                      <div className="h-44 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={spending?.establishmentSpending}>
-                            <CartesianGrid
-                              stroke="var(--border)"
-                              strokeDasharray="3 3"
-                              vertical={false}
-                            />
-                            <XAxis
-                              dataKey="name"
-                              fontSize={10}
-                              stroke="var(--muted-foreground)"
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <YAxis
-                              fontSize={10}
-                              stroke="var(--muted-foreground)"
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "var(--card)",
-                                borderColor: "var(--border)",
-                                borderRadius: "8px",
-                                fontSize: "12px",
-                                color: "var(--foreground)",
-                              }}
-                            />
-                            <Bar
-                              dataKey="amount"
-                              fill="var(--secondary)"
-                              radius={[4, 4, 0, 0]}
-                            />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      By category
-                    </h3>
-                    {(spending?.categorySpending ?? []).length === 0 ? (
-                      <p className="py-8 text-center text-xs text-muted-foreground">
-                        No category data yet.
-                      </p>
-                    ) : (
-                      <div className="h-44 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={spending?.categorySpending}>
-                            <CartesianGrid
-                              stroke="var(--border)"
-                              strokeDasharray="3 3"
-                              vertical={false}
-                            />
-                            <XAxis
-                              dataKey="name"
-                              fontSize={10}
-                              stroke="var(--muted-foreground)"
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <YAxis
-                              fontSize={10}
-                              stroke="var(--muted-foreground)"
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "var(--card)",
-                                borderColor: "var(--border)",
-                                borderRadius: "8px",
-                                fontSize: "12px",
-                                color: "var(--foreground)",
-                              }}
-                            />
-                            <Bar
-                              dataKey="amount"
-                              fill="var(--primary)"
-                              radius={[4, 4, 0, 0]}
-                            />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+                }
+              >
+                <CustomerSpendingCharts
+                  selectedMonth={selectedMonth}
+                  dailyBreakdown={spending?.dailyBreakdown}
+                  establishmentSpending={spending?.establishmentSpending}
+                  categorySpending={spending?.categorySpending}
+                />
+              </Suspense>
             </div>
 
             {/* Top Ordered Dishes, Payment Breakdown & Historical Budget Table */}

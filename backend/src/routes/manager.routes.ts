@@ -9,6 +9,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
+import { invalidatePublicCatalogCache } from "../services/publicCache.service.js";
 import {
   assignTokenForOrder,
   formatTokenDisplay,
@@ -235,6 +236,7 @@ router.post("/categories", async (req: Request, res: Response) => {
     "SELECT * FROM menu_categories WHERE id = ?",
     [id]
   );
+  invalidatePublicCatalogCache(canteenId);
   res.status(201).json({
     success: true,
     message: "Category created.",
@@ -281,6 +283,7 @@ router.put("/categories/:id", async (req: Request, res: Response) => {
     "SELECT * FROM menu_categories WHERE id = ?",
     [catId]
   );
+  invalidatePublicCatalogCache(canteenId);
   res.json({ success: true, message: "Category updated.", data: updated });
 });
 
@@ -376,6 +379,7 @@ router.post("/menu", async (req: Request, res: Response) => {
       item: created,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.status(201).json({
     success: true,
@@ -468,6 +472,7 @@ router.put("/menu/:id", async (req: Request, res: Response) => {
       item: updated,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.json({
     success: true,
@@ -515,6 +520,7 @@ router.patch("/menu/:id/availability", async (req: Request, res: Response) => {
       item: updated,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.json({
     success: true,
@@ -556,6 +562,7 @@ router.delete("/menu/:id", async (req: Request, res: Response) => {
       itemId,
     });
   }
+  invalidatePublicCatalogCache(canteenId);
 
   res.json({
     success: true,
@@ -1095,6 +1102,7 @@ router.patch("/orders/:id/status", async (req: Request, res: Response) => {
     ) {
       ioV2.to("public").emit("menu:updated", { canteenId });
       ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+      invalidatePublicCatalogCache(canteenId);
     }
     if (txSync && txSync.lowStockItems.length > 0) {
       ioV2.to(`establishment:${canteenId}`).emit("inventory:low_stock", {
@@ -1336,6 +1344,7 @@ router.delete("/inventory/:id", async (req: Request, res: Response) => {
   ) {
     ioV2.to("public").emit("menu:updated", { canteenId });
     ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+    invalidatePublicCatalogCache(canteenId);
   }
 
   res.json({ success: true, message: "Inventory item deleted." });
@@ -1451,6 +1460,7 @@ router.post("/inventory/:id/movement", async (req: Request, res: Response) => {
     ) {
       ioV2.to("public").emit("menu:updated", { canteenId });
       ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+      invalidatePublicCatalogCache(canteenId);
     }
     if (sync.lowStockItems.length > 0) {
       ioV2.to(`establishment:${canteenId}`).emit("inventory:low_stock", {
@@ -1568,6 +1578,7 @@ router.put("/recipes/:menuItemId", async (req: Request, res: Response) => {
   ) {
     ioV2.to("public").emit("menu:updated", { canteenId });
     ioV2.to(`establishment:${canteenId}`).emit("menu:updated", { canteenId });
+    invalidatePublicCatalogCache(canteenId);
   }
 
   const saved = await queryRows<RowDataPacket[]>(
@@ -2119,6 +2130,7 @@ router.post("/reviews/:id/reply", async (req: Request, res: Response) => {
     "SELECT id, manager_reply, replied_at AS manager_replied_at FROM reviews WHERE id = ? LIMIT 1",
     [reviewId]
   );
+  invalidatePublicCatalogCache(canteenId);
 
   res.json({
     success: true,

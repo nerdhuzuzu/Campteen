@@ -34,6 +34,13 @@ import {
   getOrLoadAiSession,
   processAiAssistantMessage,
 } from "../services/aiAssistant.service.js";
+import {
+  getMediaCacheEntry,
+  getPublicCacheEntry,
+  invalidatePublicCatalogCache,
+  setMediaCacheEntry,
+  setPublicCacheEntry,
+} from "../services/publicCache.service.js";
 
 const router = Router();
 
@@ -65,16 +72,32 @@ const walletTopupSchema = z.object({
 // ── 1. Public / Customer: Browse Active Establishments (Excludes Suspended & Archived) ──
 router.get("/public/establishments", async (req: Request, res: Response) => {
   const { search, type } = req.query;
+  const normalizedType = type ? String(type) : "ALL";
+  const normalizedSearch = search ? String(search).trim() : "";
+  const cacheKey = `est:${normalizedType}:${normalizedSearch.toLowerCase()}`;
+
+  const cached = getPublicCacheEntry<RowDataPacket[]>(cacheKey);
+  if (cached) {
+    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
+    res.setHeader("ETag", cached.etag);
+    if (req.headers["if-none-match"] === cached.etag) {
+      res.status(304).end();
+      return;
+    }
+    res.json({ success: true, data: cached.value });
+    return;
+  }
+
   const params: unknown[] = [];
   let whereSql = "WHERE c.status = 'ACTIVE' AND c.is_deleted = 0";
 
-  if (type && type !== "ALL") {
+  if (normalizedType !== "ALL") {
     whereSql += " AND c.type = ?";
-    params.push(String(type));
+    params.push(normalizedType);
   }
-  if (search) {
+  if (normalizedSearch) {
     whereSql += " AND (c.name LIKE ? OR c.description LIKE ? OR c.location LIKE ?)";
-    const s = `%${String(search).trim()}%`;
+    const s = `%${normalizedSearch}%`;
     params.push(s, s, s);
   }
 
@@ -92,16 +115,42 @@ router.get("/public/establishments", async (req: Request, res: Response) => {
        c.status,
        c.crowd_level,
        c.crowd_count,
-       (SELECT COUNT(*) FROM menu_items mi WHERE mi.canteen_id = c.id AND mi.is_deleted = 0 AND mi.is_available = 1) AS available_items_count,
-       (SELECT COUNT(*) FROM menu_items mi WHERE mi.canteen_id = c.id AND mi.is_deleted = 0) AS total_items_count,
-       COALESCE((SELECT ROUND(AVG(r.rating), 1) FROM reviews r WHERE r.canteen_id = c.id AND r.status = 'VISIBLE'), 0) AS avg_rating,
-       (SELECT COUNT(*) FROM reviews r WHERE r.canteen_id = c.id AND r.status = 'VISIBLE') AS total_reviews
+       COALESCE(mi_agg.available_items_count, 0) AS available_items_count,
+       COALESCE(mi_agg.total_items_count, 0) AS total_items_count,
+       COALESCE(rev_agg.avg_rating, 0) AS avg_rating,
+       COALESCE(rev_agg.total_reviews, 0) AS total_reviews
      FROM canteens c
+     LEFT JOIN (
+       SELECT
+         canteen_id,
+         SUM(CASE WHEN is_available = 1 THEN 1 ELSE 0 END) AS available_items_count,
+         COUNT(*) AS total_items_count
+       FROM menu_items
+       WHERE is_deleted = 0
+       GROUP BY canteen_id
+     ) mi_agg ON mi_agg.canteen_id = c.id
+     LEFT JOIN (
+       SELECT
+         canteen_id,
+         ROUND(AVG(rating), 1) AS avg_rating,
+         COUNT(*) AS total_reviews
+       FROM reviews
+       WHERE status = 'VISIBLE'
+       GROUP BY canteen_id
+     ) rev_agg ON rev_agg.canteen_id = c.id
      ${whereSql}
      ORDER BY c.name ASC`,
     params
   );
 
+  const etagSeed = crypto
+    .createHash("sha1")
+    .update(JSON.stringify(rows))
+    .digest("hex")
+    .slice(0, 12);
+  const stored = setPublicCacheEntry(cacheKey, rows, etagSeed);
+  res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
+  res.setHeader("ETag", stored.etag);
   res.json({ success: true, data: rows });
 });
 
@@ -110,15 +159,64 @@ router.get(
   "/public/establishments/:id/menu",
   async (req: Request, res: Response) => {
     const canteenId = String(req.params.id);
-    const canteenRows = await queryRows<RowDataPacket[]>(
-      `SELECT
-         id, name, type, description, logo_url, cover_image_url,
-         location, opening_time, closing_time, status, crowd_level, crowd_count
-       FROM canteens
-       WHERE id = ? AND status = 'ACTIVE' AND is_deleted = 0
-       LIMIT 1`,
-      [canteenId]
-    );
+    const cacheKey = `menu:${canteenId}`;
+
+    const cached = getPublicCacheEntry<{
+      establishment: RowDataPacket;
+      categories: RowDataPacket[];
+      items: RowDataPacket[];
+    }>(cacheKey);
+    if (cached) {
+      res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
+      res.setHeader("ETag", cached.etag);
+      if (req.headers["if-none-match"] === cached.etag) {
+        res.status(304).end();
+        return;
+      }
+      res.json({ success: true, data: cached.value });
+      return;
+    }
+
+    const [canteenRows, categories, items] = await Promise.all([
+      queryRows<RowDataPacket[]>(
+        `SELECT
+           id, name, type, description, logo_url, cover_image_url,
+           location, opening_time, closing_time, status, crowd_level, crowd_count
+         FROM canteens
+         WHERE id = ? AND status = 'ACTIVE' AND is_deleted = 0
+         LIMIT 1`,
+        [canteenId]
+      ),
+      queryRows<RowDataPacket[]>(
+        `SELECT id, canteen_id, name, description, sort_order
+         FROM menu_categories
+         WHERE canteen_id = ? AND is_active = 1
+         ORDER BY sort_order ASC, name ASC`,
+        [canteenId]
+      ),
+      queryRows<RowDataPacket[]>(
+        `SELECT
+           mi.id,
+           mi.canteen_id,
+           mi.category_id,
+           mc.name AS category_name,
+           mi.name,
+           mi.description,
+           mi.price,
+           mi.dietary_type,
+           mi.preparation_time,
+           mi.stock_quantity,
+           mi.is_available,
+           mi.image_url,
+           mi.avg_rating,
+           mi.total_reviews
+         FROM menu_items mi
+         LEFT JOIN menu_categories mc ON mc.id = mi.category_id
+         WHERE mi.canteen_id = ? AND mi.is_deleted = 0
+         ORDER BY mi.is_available DESC, mi.name ASC`,
+        [canteenId]
+      ),
+    ]);
 
     const canteen = canteenRows[0];
     if (!canteen) {
@@ -129,45 +227,16 @@ router.get(
       return;
     }
 
-    const categories = await queryRows<RowDataPacket[]>(
-      `SELECT id, canteen_id, name, description, sort_order
-       FROM menu_categories
-       WHERE canteen_id = ? AND is_active = 1
-       ORDER BY sort_order ASC, name ASC`,
-      [canteenId]
-    );
-
-    const items = await queryRows<RowDataPacket[]>(
-      `SELECT
-         mi.id,
-         mi.canteen_id,
-         mi.category_id,
-         mc.name AS category_name,
-         mi.name,
-         mi.description,
-         mi.price,
-         mi.dietary_type,
-         mi.preparation_time,
-         mi.stock_quantity,
-         mi.is_available,
-         mi.image_url,
-         mi.avg_rating,
-         mi.total_reviews
-       FROM menu_items mi
-       LEFT JOIN menu_categories mc ON mc.id = mi.category_id
-       WHERE mi.canteen_id = ? AND mi.is_deleted = 0
-       ORDER BY mi.is_available DESC, mi.name ASC`,
-      [canteenId]
-    );
-
-    res.json({
-      success: true,
-      data: {
-        establishment: canteen,
-        categories,
-        items,
-      },
-    });
+    const payload = { establishment: canteen, categories, items };
+    const etagSeed = crypto
+      .createHash("sha1")
+      .update(JSON.stringify(payload))
+      .digest("hex")
+      .slice(0, 12);
+    const stored = setPublicCacheEntry(cacheKey, payload, etagSeed);
+    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
+    res.setHeader("ETag", stored.etag);
+    res.json({ success: true, data: payload });
   }
 );
 
@@ -204,6 +273,19 @@ router.get("/public/qr/:token", async (req: Request, res: Response) => {
 // ── 3b. Public Persistent Media Endpoint (Serves Food Images from MySQL LONGBLOB across redeployments) ──
 router.get("/public/media/:imageId", async (req: Request, res: Response) => {
   const imageId = String(req.params.imageId || "").trim();
+  const cached = getMediaCacheEntry(imageId);
+  if (cached) {
+    res.setHeader("Content-Type", cached.mimeType);
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("ETag", cached.etag);
+    if (req.headers["if-none-match"] === cached.etag) {
+      res.status(304).end();
+      return;
+    }
+    res.send(cached.buffer);
+    return;
+  }
+
   const rows = await queryRows<RowDataPacket[]>(
     `SELECT mime_type, image_data, file_name, size_bytes
      FROM menu_images
@@ -221,9 +303,25 @@ router.get("/public/media/:imageId", async (req: Request, res: Response) => {
     return;
   }
 
-  res.setHeader("Content-Type", img.mime_type || "image/jpeg");
+  const buffer = Buffer.isBuffer(img.image_data)
+    ? img.image_data
+    : Buffer.from(img.image_data);
+  const mimeType = String(img.mime_type || "image/jpeg");
+  const etag = `"media-${crypto
+    .createHash("sha1")
+    .update(buffer)
+    .digest("hex")
+    .slice(0, 16)}"`;
+  setMediaCacheEntry(imageId, mimeType, buffer, etag);
+
+  res.setHeader("Content-Type", mimeType);
   res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-  res.send(img.image_data);
+  res.setHeader("ETag", etag);
+  if (req.headers["if-none-match"] === etag) {
+    res.status(304).end();
+    return;
+  }
+  res.send(buffer);
 });
 
 // ── 3b. Public / Canteen Live Token Pickup Display Board (Read-Only, Non-PII) ──
@@ -849,7 +947,10 @@ router.post(
         ioV2.to("admin").emit("order:created", eventPayload);
         if (createdResult.menuAvailabilityChanged) {
           ioV2.to("public").emit("menu:updated", { canteenId: canteen.id });
+          invalidatePublicCatalogCache(canteen.id);
         }
+      } else if (createdResult.menuAvailabilityChanged) {
+        invalidatePublicCatalogCache(canteen.id);
       }
 
       if (d.paymentMethod === "CASH" || d.paymentMethod === "WALLET") {
@@ -1384,6 +1485,7 @@ router.post(
       "SELECT * FROM reviews WHERE id = ?",
       [revId]
     );
+    invalidatePublicCatalogCache(canteenId);
 
     res.status(201).json({
       success: true,
@@ -1435,6 +1537,7 @@ router.put(
       "SELECT * FROM reviews WHERE id = ?",
       [revId]
     );
+    invalidatePublicCatalogCache(String(existing.canteen_id));
     res.json({ success: true, message: "Review updated.", data: updated });
   }
 );
@@ -1463,6 +1566,7 @@ router.delete(
     if (existing.menu_item_id) {
       await recalculateMenuItemRating(String(existing.menu_item_id));
     }
+    invalidatePublicCatalogCache(String(existing.canteen_id));
 
     res.json({ success: true, message: "Review deleted." });
   }

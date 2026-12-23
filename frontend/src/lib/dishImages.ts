@@ -1,12 +1,12 @@
 import { resolveMediaUrl } from "@/lib/api";
 
 export const EDITORIAL_FOOD_ASSETS = {
-  thali: "/images/indian-thali.jpg",
-  chaat: "/images/indian-chaat-bowl.jpg",
-  riceBowl: "/images/paneer-rice-bowl.jpg",
-  dosa: "/images/masala-dosa.jpg",
-  wrapSandwich: "/images/paneer-wrap-sandwich.jpg",
-  chaiCoffee: "/images/chai-cold-coffee.jpg",
+  thali: "/images/indian-thali.webp",
+  chaat: "/images/indian-chaat-bowl.webp",
+  riceBowl: "/images/paneer-rice-bowl.webp",
+  dosa: "/images/masala-dosa.webp",
+  wrapSandwich: "/images/paneer-wrap-sandwich.webp",
+  chaiCoffee: "/images/chai-cold-coffee.webp",
 } as const;
 
 /**

@@ -168,6 +168,17 @@ export const useV2Store = create<V2State>()(
       },
 
       fetchMe: async () => {
+        const hasSessionToken =
+          typeof window !== "undefined" &&
+          Boolean(
+            localStorage.getItem("campteen_token") ||
+              localStorage.getItem("campusbite_v2_token") ||
+              get().user
+          );
+        if (!hasSessionToken) {
+          set({ user: null, isLoadingAuth: false });
+          return;
+        }
         try {
           const res = await apiV2.get("/auth/me");
           const fetchedUser = res.data.data.user as V2User;

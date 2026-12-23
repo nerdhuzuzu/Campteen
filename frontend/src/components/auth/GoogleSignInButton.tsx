@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiV2 } from "@/lib/api";
-import { useV2Store } from "@/stores/v2Store";
+import { useV2Store, type V2User } from "@/stores/v2Store";
 
 declare global {
   interface Window {
@@ -13,6 +13,8 @@ declare global {
             client_id: string;
             callback: (response: { credential?: string }) => void;
             auto_select?: boolean;
+            ux_mode?: "popup" | "redirect";
+            error_callback?: (err: { type?: string }) => void;
           }) => void;
           renderButton: (
             parent: HTMLElement,
@@ -33,8 +35,11 @@ declare global {
 }
 
 interface GoogleSignInButtonProps {
-  onSuccess: () => void;
+  onSuccess: (user: V2User) => void;
+  endpoint?: string;
   label?: string;
+  includeCartToast?: boolean;
+  getSuccessMessage?: (user: V2User) => string;
 }
 
 function OfficialGoogleLogo() {
@@ -66,7 +71,10 @@ function OfficialGoogleLogo() {
 
 export function GoogleSignInButton({
   onSuccess,
+  endpoint = "/auth/customer/google",
   label = "Continue with Google",
+  includeCartToast = true,
+  getSuccessMessage,
 }: GoogleSignInButtonProps) {
   const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
   const theme = useV2Store((s) => s.theme);
@@ -77,11 +85,18 @@ export function GoogleSignInButton({
 
   const gsiContainerRef = useRef<HTMLDivElement | null>(null);
   const onSuccessRef = useRef(onSuccess);
+  const endpointRef = useRef(endpoint);
   const cartCountRef = useRef(cartCount);
+  const includeCartToastRef = useRef(includeCartToast);
+  const getSuccessMessageRef = useRef(getSuccessMessage);
   onSuccessRef.current = onSuccess;
+  endpointRef.current = endpoint;
   cartCountRef.current = cartCount;
+  includeCartToastRef.current = includeCartToast;
+  getSuccessMessageRef.current = getSuccessMessage;
 
   const [gsiReady, setGsiReady] = useState(false);
+  const [scriptFailed, setScriptFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -94,8 +109,23 @@ export function GoogleSignInButton({
       if (cancelled || !window.google?.accounts?.id || !gsiContainerRef.current) {
         return;
       }
+      setScriptFailed(false);
       window.google.accounts.id.initialize({
         client_id: clientId,
+        ux_mode: "popup",
+        error_callback: (err) => {
+          if (cancelled) return;
+          const t = err?.type || "";
+          const origin =
+            typeof window !== "undefined" ? window.location.origin : "";
+          const msg =
+            t === "popup_failed_to_open"
+              ? "Google sign-in popup was blocked by your browser. Please allow popups and try again."
+              : t === "popup_closed"
+                ? "Google sign-in popup was closed before completion."
+                : `Google Sign-In could not connect for ${origin}. Verify this origin is listed in Google Cloud Console.`;
+          setErrorMsg(msg);
+        },
         callback: async (response) => {
           const credential = response.credential;
           if (!credential) {
@@ -105,17 +135,21 @@ export function GoogleSignInButton({
           setSubmitting(true);
           setErrorMsg(null);
           try {
-            const res = await apiV2.post("/auth/customer/google", {
+            const res = await apiV2.post(endpointRef.current, {
               idToken: credential,
             });
-            setSession(res.data.data.user, res.data.data.token);
+            const signedInUser = res.data.data.user as V2User;
+            setSession(signedInUser, res.data.data.token);
             const activeCartCount = cartCountRef.current;
+            const customMsg = getSuccessMessageRef.current?.(signedInUser);
             toast.success(
-              activeCartCount > 0
-                ? `Welcome, ${res.data.data.user.fullName}! Your tray (${activeCartCount} item${activeCartCount === 1 ? "" : "s"}) is ready.`
-                : `Signed in as ${res.data.data.user.fullName}`
+              customMsg
+                ? customMsg
+                : includeCartToastRef.current && activeCartCount > 0
+                  ? `Welcome, ${signedInUser.fullName}! Your tray (${activeCartCount} item${activeCartCount === 1 ? "" : "s"}) is ready.`
+                  : `Signed in as ${signedInUser.fullName}`
             );
-            onSuccessRef.current();
+            onSuccessRef.current(signedInUser);
           } catch (err: unknown) {
             const msg =
               (err as { response?: { data?: { error?: string } } })?.response
@@ -167,7 +201,13 @@ export function GoogleSignInButton({
     script.defer = true;
     script.onload = initGsi;
     script.onerror = () => {
-      if (!cancelled) setGsiReady(false);
+      if (!cancelled) {
+        setGsiReady(false);
+        setScriptFailed(true);
+        setErrorMsg(
+          "Could not load Google Sign-In script. Check network or browser privacy shields."
+        );
+      }
     };
     document.head.appendChild(script);
 
@@ -179,7 +219,14 @@ export function GoogleSignInButton({
   const handleFallbackClick = () => {
     if (!clientId) {
       const msg =
-        "Google Sign-In requires VITE_GOOGLE_CLIENT_ID to be configured in frontend/.env.";
+        "Google Sign-In requires VITE_GOOGLE_CLIENT_ID to be configured.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+    if (scriptFailed) {
+      const msg =
+        "Google Sign-In script could not load. Please disable strict tracker blockers or sign in with email & password.";
       setErrorMsg(msg);
       toast.error(msg);
       return;

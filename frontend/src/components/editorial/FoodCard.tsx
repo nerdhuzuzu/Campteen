@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { Minus, Plus, Star, Clock } from "lucide-react";
 import { formatINR } from "@/lib/api";
-import { resolveDishPhoto } from "@/lib/dishImages";
+import { EDITORIAL_FOOD_ASSETS, resolveDishPhoto } from "@/lib/dishImages";
 
 export interface EditorialMenuDish {
   id: string;
@@ -23,6 +24,7 @@ interface FoodCardProps {
   item: EditorialMenuDish;
   canteenName?: string;
   inCartQty?: number;
+  priority?: boolean;
   onInspect?: () => void;
   onAdd: () => void;
   onUpdateQty?: (nextQty: number) => void;
@@ -61,10 +63,11 @@ export function DietaryIndicator({ type }: { type: string }) {
   );
 }
 
-export function FoodCard({
+export const FoodCard = memo(function FoodCard({
   item,
   canteenName,
   inCartQty = 0,
+  priority = false,
   onInspect,
   onAdd,
   onUpdateQty,
@@ -84,7 +87,17 @@ export function FoodCard({
         <img
           src={imgSrc}
           alt={item.name}
-          loading="lazy"
+          width={480}
+          height={360}
+          loading={priority ? "eager" : "lazy"}
+          decoding="async"
+          fetchPriority={priority ? "high" : "auto"}
+          onError={(e) => {
+            const img = e.currentTarget;
+            if (img.dataset.fallbackApplied === "1") return;
+            img.dataset.fallbackApplied = "1";
+            img.src = EDITORIAL_FOOD_ASSETS.thali;
+          }}
           className="h-full w-full object-cover transition-transform duration-300 ease-unslop group-hover:scale-[1.03]"
         />
         {!available && (
@@ -198,4 +211,4 @@ export function FoodCard({
       </div>
     </article>
   );
-}
+});

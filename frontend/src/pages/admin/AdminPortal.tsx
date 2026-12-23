@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -35,18 +35,18 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
 import toast from "react-hot-toast";
+
+const AdminRevenueAndTrendCharts = lazy(() =>
+  import("@/components/admin/AdminOverviewCharts").then((m) => ({
+    default: m.AdminRevenueAndTrendCharts,
+  }))
+);
+const AdminPeakHoursChart = lazy(() =>
+  import("@/components/admin/AdminOverviewCharts").then((m) => ({
+    default: m.AdminPeakHoursChart,
+  }))
+);
 import { apiV2, formatINR, getSocketV2 } from "@/lib/api";
 import { exportRowsToCsv, exportRowsToExcel } from "@/lib/exportReport";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -179,6 +179,8 @@ export function AdminPortal() {
       filterEndDate,
       filterCanteenId,
     ],
+    enabled: tab === "overview",
+    staleTime: 25_000,
     queryFn: async () =>
       (
         await apiV2.get("/admin/overview", {
@@ -197,16 +199,21 @@ export function AdminPortal() {
 
   const establishmentsQuery = useQuery<EstablishmentRecord[]>({
     queryKey: ["v2-admin-establishments"],
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/admin/establishments")).data.data,
   });
 
   const managersQuery = useQuery({
     queryKey: ["v2-admin-managers"],
+    enabled: tab === "managers" || tab === "establishments",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/admin/managers")).data.data,
   });
 
   const customersQuery = useQuery({
     queryKey: ["v2-admin-customers", customerSearch],
+    enabled: tab === "customers",
+    staleTime: 25_000,
     queryFn: async () =>
       (
         await apiV2.get("/admin/customers", {
@@ -217,6 +224,8 @@ export function AdminPortal() {
 
   const ordersQuery = useQuery({
     queryKey: ["v2-admin-orders"],
+    enabled: tab === "orders",
+    staleTime: 20_000,
     queryFn: async () => (await apiV2.get("/admin/orders")).data.data,
   });
 
@@ -227,6 +236,8 @@ export function AdminPortal() {
       paymentStatusFilter,
       paymentMethodFilter,
     ],
+    enabled: tab === "payments",
+    staleTime: 20_000,
     queryFn: async () => {
       const res = await apiV2.get("/admin/payments", {
         params: {
@@ -248,22 +259,30 @@ export function AdminPortal() {
 
   const menuQuery = useQuery({
     queryKey: ["v2-admin-menu"],
+    enabled: tab === "menu",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/admin/menu")).data.data,
   });
 
   const inventoryQuery = useQuery({
     queryKey: ["v2-admin-inventory"],
+    enabled: tab === "inventory",
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/admin/inventory")).data.data,
   });
 
   const auditQuery = useQuery({
     queryKey: ["v2-admin-audit"],
+    enabled: tab === "audit",
+    staleTime: 20_000,
     queryFn: async () => (await apiV2.get("/admin/audit-logs")).data.data,
   });
 
   const [reviewModFilter, setReviewModFilter] = useState("ALL");
   const adminReviewsQuery = useQuery({
     queryKey: ["v2-admin-reviews", reviewModFilter],
+    enabled: tab === "reviews",
+    staleTime: 25_000,
     queryFn: async () =>
       (
         await apiV2.get("/admin/reviews", {
@@ -292,6 +311,8 @@ export function AdminPortal() {
 
   const otpStatusQuery = useQuery({
     queryKey: ["v2-otp-status"],
+    enabled: tab === "settings",
+    staleTime: 60_000,
     queryFn: async () => (await apiV2.get("/auth/otp-status")).data.data,
   });
 
@@ -928,129 +949,18 @@ export function AdminPortal() {
                 </div>
               </div>
 
-              {/* Charts: Establishment Revenue Comparison & Financial Trends */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-semibold text-foreground">
-                    Establishment Revenue Comparison
-                  </h3>
-                  <div className="mt-4 h-64">
-                    {(overviewQuery.data?.establishmentBreakdown ?? [])
-                      .length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No establishments registered yet
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={overviewQuery.data.establishmentBreakdown}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Bar
-                            dataKey="revenue"
-                            fill="#e78a53"
-                            radius={[8, 8, 0, 0]}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-semibold text-foreground">
-                    Platform Daily Financial Trend
-                  </h3>
-                  <div className="mt-4 h-64">
-                    {(overviewQuery.data?.financialTrend ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No financial transactions in selected period
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={overviewQuery.data.financialTrend}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="day" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Line
-                            type="monotone"
-                            dataKey="revenue"
-                            stroke="#5f8787"
-                            strokeWidth={2.5}
-                            dot={{ r: 3 }}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Popular Food Categories & Order Completion vs Cancellation Trends */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-semibold text-foreground">
-                    Most Popular Food Categories
-                  </h3>
-                  <div className="mt-4 h-60">
-                    {(overviewQuery.data?.categoryPerformance ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No category sales recorded in selected period
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={overviewQuery.data.categoryPerformance}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="category" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Bar dataKey="unitsSold" fill="#5f8787" radius={[8, 8, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-sm border border-border bg-card p-5 shadow-soft">
-                  <h3 className="font-display text-sm font-semibold text-foreground">
-                    Completion vs Cancellation Trends & Peak Campus Hours
-                  </h3>
-                  <div className="mt-4 h-60">
-                    {(overviewQuery.data?.dailyStatusTrends ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No order trend records in selected period
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={overviewQuery.data.dailyStatusTrends}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="day" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Line
-                            type="monotone"
-                            dataKey="completed"
-                            name="Completed"
-                            stroke="#16a34a"
-                            strokeWidth={2}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey="cancelled"
-                            name="Cancelled / Rejected"
-                            stroke="#dc2626"
-                            strokeWidth={2}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <Suspense
+                fallback={
+                  <div className="h-64 rounded-sm border border-border bg-muted/40 animate-pulse" />
+                }
+              >
+                <AdminRevenueAndTrendCharts
+                  establishmentBreakdown={overviewQuery.data?.establishmentBreakdown}
+                  financialTrend={overviewQuery.data?.financialTrend}
+                  categoryPerformance={overviewQuery.data?.categoryPerformance}
+                  dailyStatusTrends={overviewQuery.data?.dailyStatusTrends}
+                />
+              </Suspense>
 
               {/* Peak Campus Hours + Ratings & Wastage Summary Across Canteens */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -1059,21 +969,15 @@ export function AdminPortal() {
                     Peak Campus Ordering Hours
                   </h3>
                   <div className="mt-4 h-56">
-                    {(overviewQuery.data?.peakHours ?? []).length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        No peak hour orders recorded yet
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={overviewQuery.data.peakHours}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
-                          <Bar dataKey="orders" fill="#e78a53" radius={[6, 6, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
+                    <Suspense
+                      fallback={
+                        <div className="h-full rounded bg-muted/40 animate-pulse" />
+                      }
+                    >
+                      <AdminPeakHoursChart
+                        peakHours={overviewQuery.data?.peakHours}
+                      />
+                    </Suspense>
                   </div>
                 </div>
 

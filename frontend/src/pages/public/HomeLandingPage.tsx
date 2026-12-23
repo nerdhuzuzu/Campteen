@@ -61,7 +61,7 @@ export function HomeLandingPage() {
     const socket = getSocketV2();
     const invalidateAll = () => {
       void queryClient.invalidateQueries({ queryKey: ["v2-public-establishments"] });
-      void queryClient.invalidateQueries({ queryKey: ["v2-landing-outlet-menu"] });
+      void queryClient.invalidateQueries({ queryKey: ["v2-public-menu"] });
       void queryClient.invalidateQueries({ queryKey: ["v2-landing-pickup"] });
       void queryClient.invalidateQueries({ queryKey: ["v2-customer-orders"] });
       void queryClient.invalidateQueries({ queryKey: ["v2-customer-wallet"] });
@@ -81,6 +81,7 @@ export function HomeLandingPage() {
   // Real active outlets from MySQL
   const outletsQuery = useQuery<EditorialOutletData[]>({
     queryKey: ["v2-public-establishments"],
+    staleTime: 30_000,
     queryFn: async () => (await apiV2.get("/public/establishments")).data.data,
   });
 
@@ -96,17 +97,27 @@ export function HomeLandingPage() {
     );
   }, [allOutlets, searchQuery]);
 
-  // Fetch live menu items for up to top 4 active outlets
+  // Share the exact ["v2-public-menu", est.id] cache key so switching to CustomerPortal is instant
   const menuTargets = allOutlets.slice(0, 4);
   const menuQueries = useQueries({
     queries: menuTargets.map((est) => ({
-      queryKey: ["v2-landing-outlet-menu", est.id],
+      queryKey: ["v2-public-menu", est.id],
       queryFn: async () =>
         (await apiV2.get(`/public/establishments/${est.id}/menu`)).data
           .data as PublicMenuPayload,
-      staleTime: 30_000,
+      staleTime: 60_000,
     })),
   });
+
+  const prefetchOutletMenu = (estId: string) => {
+    void queryClient.prefetchQuery({
+      queryKey: ["v2-public-menu", estId],
+      staleTime: 60_000,
+      queryFn: async () =>
+        (await apiV2.get(`/public/establishments/${estId}/menu`)).data
+          .data as PublicMenuPayload,
+    });
+  };
 
   // Live public pickup token status for primary active outlet
   const primaryOutletId = allOutlets[0]?.id || null;
@@ -278,6 +289,9 @@ export function HomeLandingPage() {
                   <img
                     src={EDITORIAL_FOOD_ASSETS.chaat}
                     alt="Spiced campus chaat bowl"
+                    width={64}
+                    height={64}
+                    decoding="async"
                     className="h-full w-full object-cover"
                   />
                 </span>
@@ -302,6 +316,10 @@ export function HomeLandingPage() {
                 <img
                   src={EDITORIAL_FOOD_ASSETS.chaat}
                   alt="Freshly prepared samosa chaat and snacks"
+                  width={208}
+                  height={208}
+                  fetchPriority="high"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -351,16 +369,25 @@ export function HomeLandingPage() {
                   <img
                     src={EDITORIAL_FOOD_ASSETS.thali}
                     alt=""
+                    width={24}
+                    height={24}
+                    decoding="async"
                     className="h-6 w-6 rounded-full object-cover border border-card"
                   />
                   <img
                     src={EDITORIAL_FOOD_ASSETS.dosa}
                     alt=""
+                    width={24}
+                    height={24}
+                    decoding="async"
                     className="h-6 w-6 rounded-full object-cover border border-card"
                   />
                   <img
                     src={EDITORIAL_FOOD_ASSETS.chaiCoffee}
                     alt=""
+                    width={24}
+                    height={24}
+                    decoding="async"
                     className="h-6 w-6 rounded-full object-cover border border-card"
                   />
                 </div>
@@ -389,6 +416,10 @@ export function HomeLandingPage() {
                 <img
                   src={EDITORIAL_FOOD_ASSETS.thali}
                   alt="Authentic Indian college canteen thali"
+                  width={208}
+                  height={208}
+                  fetchPriority="high"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -428,6 +459,10 @@ export function HomeLandingPage() {
                 <img
                   src={EDITORIAL_FOOD_ASSETS.thali}
                   alt="Indian college canteen meal platter"
+                  width={288}
+                  height={288}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -498,6 +533,10 @@ export function HomeLandingPage() {
                 <img
                   src={EDITORIAL_FOOD_ASSETS.dosa}
                   alt="Masala dosa outlet preview"
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -536,6 +575,7 @@ export function HomeLandingPage() {
                   <OutletRow
                     key={est.id}
                     outlet={est}
+                    onPrefetch={() => prefetchOutletMenu(est.id)}
                     onSelect={() =>
                       navigate(`/customer/dashboard?canteen=${est.id}`)
                     }
