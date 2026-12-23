@@ -1695,7 +1695,7 @@ export function ManagerPortal() {
                                 onClick={() =>
                                   handleUpdateOrderStatus(o.id, "PREPARING")
                                 }
-                                className="flex-1 rounded-xl bg-accent-500 px-3 py-2 text-xs font-bold text-white hover:bg-accent-600"
+                                className="flex-1 rounded-xl bg-[#d87943] px-3 py-2 text-xs font-bold text-white hover:bg-[#c26430] transition-colors"
                               >
                                 Start Preparing →
                               </button>
@@ -1747,7 +1747,7 @@ export function ManagerPortal() {
                               onClick={() =>
                                 handleUpdateOrderStatus(o.id, "COMPLETED")
                               }
-                              className="w-full rounded-xl bg-brand-700 px-3 py-2 text-xs font-bold text-white hover:bg-brand-800 disabled:opacity-40"
+                              className="flex-1 rounded-xl bg-ops-600 px-3 py-2 text-xs font-bold text-white hover:bg-ops-700 disabled:opacity-40 transition-colors"
                             >
                               Complete Counter Pickup ✓
                             </button>

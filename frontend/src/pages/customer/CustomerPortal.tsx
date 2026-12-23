@@ -1621,7 +1621,7 @@ export function CustomerPortal() {
                         </div>
 
                         {/* Sticky Active Canteen Context Bar & 1-Tap Outlet Switcher */}
-                        <div className="sticky top-14 sm:top-16 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-card/95 backdrop-blur-md px-3.5 py-2.5 shadow-soft">
+                        <div className="sticky top-[60px] sm:top-[68px] z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-card/95 backdrop-blur-md px-3.5 py-2.5 shadow-soft">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />
                             <div className="min-w-0">
