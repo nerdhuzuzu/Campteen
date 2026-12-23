@@ -47,13 +47,13 @@ export const OutletRow = memo(function OutletRow({
       onClick={onSelect}
       onMouseEnter={onPrefetch}
       onFocus={onPrefetch}
-      className={`group flex w-full flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border py-5 px-2 sm:px-4 text-left transition-colors duration-150 ease-unslop ${
+      className={`group flex w-full flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-xl py-4 px-3.5 sm:px-4 text-left transition-colors duration-150 ease-unslop ${
         isActive
-          ? "bg-card"
-          : "hover:bg-card/70"
+          ? "border-2 border-primary bg-secondary/45 dark:bg-primary/15 shadow-soft"
+          : "border border-border bg-card/75 hover:border-primary/40 hover:bg-card"
       }`}
     >
-      <div className="flex items-center gap-4 min-w-0">
+      <div className="flex items-center gap-3.5 min-w-0">
         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-border bg-card">
           <img
             src={resolveOutletThumb(outlet.logo_url, outlet.type)}
@@ -70,7 +70,9 @@ export const OutletRow = memo(function OutletRow({
               {outlet.name}
             </h3>
             {isActive && (
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" title="Selected outlet" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-foreground">
+                Selected
+              </span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">

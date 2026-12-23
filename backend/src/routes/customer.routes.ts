@@ -41,8 +41,9 @@ import {
   setMediaCacheEntry,
   setPublicCacheEntry,
 } from "../services/publicCache.service.js";
+import { wrapAsyncRouter } from "../utils/asyncRouter.js";
 
-const router = Router();
+const router = wrapAsyncRouter(Router());
 
 const createOrderSchema = z.object({
   canteenId: z.string().min(1),

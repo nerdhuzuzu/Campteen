@@ -10,6 +10,7 @@ import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
 import { invalidatePublicCatalogCache } from "../services/publicCache.service.js";
+import { wrapAsyncRouter } from "../utils/asyncRouter.js";
 import {
   assignTokenForOrder,
   formatTokenDisplay,
@@ -50,7 +51,7 @@ const upload = multer({
   },
 });
 
-const router = Router();
+const router = wrapAsyncRouter(Router());
 router.use(authenticateV2, requireV2Role("MANAGER"));
 
 function getAssignedCanteenId(req: Request, res: Response): string | null {
@@ -1709,7 +1710,7 @@ router.get("/analytics", async (req: Request, res: Response) => {
      LEFT JOIN order_items oi ON oi.menu_item_id = mi.id
      LEFT JOIN orders o ON o.id = oi.order_id ${joinDateWhere}
      WHERE mi.canteen_id = ? AND mi.is_deleted = 0
-     GROUP BY mi.id
+     GROUP BY mi.id, mi.name, mi.price, mi.stock_quantity, mi.is_available, mi.preparation_time, mi.avg_rating, mi.total_reviews, COALESCE(mc.name, 'General')
      ORDER BY revenue DESC, units_sold DESC`,
     startDate && endDate ? [startDate, endDate, canteenId] : [canteenId]
   );

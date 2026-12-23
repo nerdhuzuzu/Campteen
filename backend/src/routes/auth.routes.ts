@@ -29,8 +29,9 @@ import {
   GoogleAuthError,
   verifyGoogleIdToken,
 } from "../services/googleAuth.service.js";
+import { wrapAsyncRouter } from "../utils/asyncRouter.js";
 
-const router = Router();
+const router = wrapAsyncRouter(Router());
 
 const isProd = process.env.NODE_ENV === "production";
 const COOKIE_OPTS = {

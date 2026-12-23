@@ -1470,6 +1470,11 @@ export function ManagerPortal() {
                   <p className="text-xs font-bold text-red-700 dark:text-red-300">
                     Could not load Live Order Queue.
                   </p>
+                  <p className="text-[11px] text-red-600/80 dark:text-red-300/80">
+                    {(ordersQuery.error as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error ||
+                      (ordersQuery.error as Error)?.message ||
+                      "Server is waking up or temporarily unavailable."}
+                  </p>
                   <button
                     type="button"
                     onClick={() => void ordersQuery.refetch()}
@@ -1762,6 +1767,13 @@ export function ManagerPortal() {
                               </button>
                             </div>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setTxModalOrder(o)}
+                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
+                          >
+                            Order Details
+                          </button>
                         </div>
                       </div>
                       );

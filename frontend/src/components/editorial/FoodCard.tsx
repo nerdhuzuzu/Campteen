@@ -77,10 +77,10 @@ export const FoodCard = memo(function FoodCard({
   const reviewCount = Number(item.total_reviews || 0);
 
   return (
-    <article className="group flex flex-col border border-border bg-card transition-colors duration-150 ease-unslop hover:border-primary/40">
+    <article className="group flex flex-row-reverse sm:flex-col rounded-lg sm:rounded-none border border-border bg-card transition-colors duration-150 ease-unslop hover:border-primary/40 overflow-hidden">
       <div
         onClick={onInspect}
-        className={`relative aspect-[4/3] w-full overflow-hidden border-b border-border bg-surface-secondary ${
+        className={`relative my-3 mr-3 h-[84px] w-[112px] shrink-0 overflow-hidden rounded-md border border-border bg-surface-secondary sm:my-0 sm:mr-0 sm:h-auto sm:w-full sm:aspect-[4/3] sm:rounded-none sm:border-0 sm:border-b ${
           onInspect ? "cursor-pointer" : ""
         }`}
       >
@@ -102,27 +102,27 @@ export const FoodCard = memo(function FoodCard({
         />
         {!available && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#171A17]/55">
-            <span className="border border-white/30 bg-[#171A17] px-3 py-1 text-[11px] font-medium uppercase tracking-widest text-white">
+            <span className="border border-white/30 bg-[#171A17] px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium uppercase tracking-widest text-white">
               Unavailable
             </span>
           </div>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col justify-between p-4 sm:p-5 space-y-3">
+      <div className="flex flex-1 min-w-0 flex-col justify-between p-3 sm:p-5 space-y-2 sm:space-y-3">
         <div>
           <div className="flex items-center justify-between gap-2">
             <DietaryIndicator type={item.dietary_type} />
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-muted-foreground">
               <Clock className="h-3 w-3" strokeWidth={1.5} />
-              ~{item.preparation_time} min
+              ~{item.preparation_time}m
             </span>
           </div>
 
-          <div className="mt-2 flex items-start justify-between gap-3">
+          <div className="mt-1.5 sm:mt-2 flex items-start justify-between gap-2.5">
             <h3
               onClick={onInspect}
-              className={`font-display text-xl font-semibold leading-snug text-foreground ${
+              className={`font-display text-base sm:text-xl font-semibold leading-snug text-foreground line-clamp-2 sm:line-clamp-none ${
                 onInspect ? "cursor-pointer hover:text-primary" : ""
               }`}
             >
@@ -134,19 +134,19 @@ export const FoodCard = memo(function FoodCard({
           </div>
 
           {canteenName && (
-            <p className="mt-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+            <p className="mt-0.5 text-[10px] sm:text-[11px] uppercase tracking-wider text-muted-foreground">
               {canteenName}
             </p>
           )}
 
           {item.description && (
-            <p className="mt-2 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+            <p className="mt-1 sm:mt-2 text-[11px] sm:text-xs text-muted-foreground line-clamp-1 sm:line-clamp-2 leading-relaxed">
               {item.description}
             </p>
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
+        <div className="flex items-center justify-between border-t border-border pt-2 sm:pt-3 text-xs">
           <div className="flex items-center gap-2">
             {reviewCount > 0 ? (
               <span className="inline-flex items-center gap-1 font-medium text-foreground">
@@ -169,7 +169,7 @@ export const FoodCard = memo(function FoodCard({
                     : "text-muted-foreground"
                 }
               >
-                {available ? `${item.stock_quantity} available` : "Out of stock"}
+                {available ? `${item.stock_quantity} left` : "Out of stock"}
               </span>
             )}
           </div>
@@ -201,10 +201,11 @@ export const FoodCard = memo(function FoodCard({
               type="button"
               disabled={!available}
               onClick={onAdd}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60"
+              className="inline-flex h-7 sm:h-8 items-center gap-1 rounded-full bg-primary px-3 sm:px-4 text-xs font-medium text-primary-foreground transition-opacity duration-150 ease-unslop hover:opacity-90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {available ? "Add to tray" : "Sold out"}
+              <span className="sm:hidden">{available ? "Add" : "Sold out"}</span>
+              <span className="hidden sm:inline">{available ? "Add to tray" : "Sold out"}</span>
             </button>
           )}
         </div>

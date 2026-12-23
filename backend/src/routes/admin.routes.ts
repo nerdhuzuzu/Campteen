@@ -7,8 +7,9 @@ import { execQuery, queryRows, withTransaction } from "../config/db.js";
 import { authenticateV2, requireV2Role } from "../middleware/auth.js";
 import { ioV2 } from "../sockets/index.js";
 import { invalidatePublicCatalogCache } from "../services/publicCache.service.js";
+import { wrapAsyncRouter } from "../utils/asyncRouter.js";
 
-const router = Router();
+const router = wrapAsyncRouter(Router());
 
 router.use(authenticateV2, requireV2Role("ADMIN"));
 
