@@ -237,47 +237,238 @@ export class OtpDeliveryError extends Error {
   }
 }
 
-// Custom test transport override hook so automated Vitest suites can test Nodemailer SMTP pipeline without returning OTPs in API responses
+// Custom test transport & fetch override hooks so automated Vitest suites can test SMTP & HTTPS email pipelines deterministically without returning OTPs in API responses
 let customNodemailerTransport: nodemailer.Transporter | null = null;
 export function setTestNodemailerTransport(t: nodemailer.Transporter | null) {
   customNodemailerTransport = t;
 }
 
-/**
- * Verifies live SMTP connection status without exposing credentials.
- */
-export async function verifySmtpConnectionHealth(): Promise<{
+type FetchLike = typeof fetch;
+let customEmailApiFetch: FetchLike | null = null;
+export function setTestEmailApiFetch(fn: FetchLike | null) {
+  customEmailApiFetch = fn;
+}
+
+function parseSenderIdentity(): {
+  name: string;
+  email: string;
+  formatted: string;
+} {
+  const defaultEmail = (
+    process.env.BREVO_SENDER_EMAIL ||
+    process.env.SMTP_USER ||
+    "campteen.zeal@gmail.com"
+  ).trim();
+  const rawFrom = (process.env.SMTP_FROM || `Campteen <${defaultEmail}>`).trim();
+  const match = rawFrom.match(/^"?([^"<]+?)"?\s*<\s*([^>\s]+@[^>\s]+)\s*>$/);
+  if (match) {
+    const name = match[1].trim() || "Campteen";
+    const email = match[2].trim();
+    return { name, email, formatted: `${name} <${email}>` };
+  }
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawFrom)) {
+    return { name: "Campteen", email: rawFrom, formatted: `Campteen <${rawFrom}>` };
+  }
+  return {
+    name: "Campteen",
+    email: defaultEmail,
+    formatted: `Campteen <${defaultEmail}>`,
+  };
+}
+
+function resolveEmailProviderConfig(): {
+  mode: "BREVO_API" | "RESEND_API" | "GMAIL_SMTP" | "NODEMAILER_SMTP";
   configured: boolean;
-  verified: boolean;
   host: string;
   port: number;
-  failureCategory: string | null;
-}> {
+  tlsMode: "HTTPS" | "STARTTLS" | "SSL/TLS";
+} {
+  const brevoApiKey = (process.env.BREVO_API_KEY || "").trim();
+  const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
+
+  if (!customNodemailerTransport && brevoApiKey) {
+    return {
+      mode: "BREVO_API",
+      configured: true,
+      host: "api.brevo.com",
+      port: 443,
+      tlsMode: "HTTPS",
+    };
+  }
+
+  if (!customNodemailerTransport && resendApiKey) {
+    return {
+      mode: "RESEND_API",
+      configured: true,
+      host: "api.resend.com",
+      port: 443,
+      tlsMode: "HTTPS",
+    };
+  }
+
   const host = (process.env.SMTP_HOST || "smtp.gmail.com").trim();
   const port = Number(process.env.SMTP_PORT || 587);
   const user = (process.env.SMTP_USER || "").trim();
   const pass = (process.env.SMTP_PASS || "").trim();
 
-  if (!customNodemailerTransport && (!host || !user || !pass)) {
+  return {
+    mode: host.includes("gmail") ? "GMAIL_SMTP" : "NODEMAILER_SMTP",
+    configured: Boolean(customNodemailerTransport || (host && user && pass)),
+    host,
+    port,
+    tlsMode: port === 587 ? "STARTTLS" : "SSL/TLS",
+  };
+}
+
+/**
+ * Verifies live Email provider connection status without exposing credentials.
+ * Uses HTTPS port 443 for Brevo/Resend APIs (Render Free Tier safe) or SMTP verify() for Nodemailer.
+ */
+export async function verifySmtpConnectionHealth(): Promise<{
+  configured: boolean;
+  verified: boolean;
+  provider?: string;
+  tlsMode?: string;
+  host: string;
+  port: number;
+  failureCategory: string | null;
+}> {
+  const cfg = resolveEmailProviderConfig();
+
+  if (!cfg.configured) {
     lastSmtpDiagnostics.connectionVerified = false;
     lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
     lastSmtpDiagnostics.lastFailureCategory = "MISSING_SMTP_CREDENTIALS";
     return {
       configured: false,
       verified: false,
-      host,
-      port,
+      provider: "MISSING",
+      tlsMode: cfg.tlsMode,
+      host: cfg.host,
+      port: cfg.port,
       failureCategory: "MISSING_SMTP_CREDENTIALS",
     };
   }
 
+  const fetchImpl = customEmailApiFetch || fetch;
+
+  if (cfg.mode === "BREVO_API") {
+    const apiKey = (process.env.BREVO_API_KEY || "").trim();
+    try {
+      const res = await fetchImpl("https://api.brevo.com/v3/account", {
+        method: "GET",
+        headers: { "api-key": apiKey, Accept: "application/json" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        const category =
+          res.status === 401 || res.status === 403
+            ? "BREVO_AUTH_REJECTED"
+            : "BREVO_CONNECTION_ERROR";
+        lastSmtpDiagnostics.connectionVerified = false;
+        lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+        lastSmtpDiagnostics.lastFailureCategory = category;
+        return {
+          configured: true,
+          verified: false,
+          provider: cfg.mode,
+          tlsMode: cfg.tlsMode,
+          host: cfg.host,
+          port: cfg.port,
+          failureCategory: category,
+        };
+      }
+      lastSmtpDiagnostics.connectionVerified = true;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = null;
+      return {
+        configured: true,
+        verified: true,
+        provider: cfg.mode,
+        tlsMode: cfg.tlsMode,
+        host: cfg.host,
+        port: cfg.port,
+        failureCategory: null,
+      };
+    } catch {
+      lastSmtpDiagnostics.connectionVerified = false;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = "BREVO_CONNECTION_ERROR";
+      return {
+        configured: true,
+        verified: false,
+        provider: cfg.mode,
+        tlsMode: cfg.tlsMode,
+        host: cfg.host,
+        port: cfg.port,
+        failureCategory: "BREVO_CONNECTION_ERROR",
+      };
+    }
+  }
+
+  if (cfg.mode === "RESEND_API") {
+    const apiKey = (process.env.RESEND_API_KEY || "").trim();
+    try {
+      const res = await fetchImpl("https://api.resend.com/domains", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        const category =
+          res.status === 401 || res.status === 403
+            ? "RESEND_AUTH_REJECTED"
+            : "RESEND_CONNECTION_ERROR";
+        lastSmtpDiagnostics.connectionVerified = false;
+        lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+        lastSmtpDiagnostics.lastFailureCategory = category;
+        return {
+          configured: true,
+          verified: false,
+          provider: cfg.mode,
+          tlsMode: cfg.tlsMode,
+          host: cfg.host,
+          port: cfg.port,
+          failureCategory: category,
+        };
+      }
+      lastSmtpDiagnostics.connectionVerified = true;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = null;
+      return {
+        configured: true,
+        verified: true,
+        provider: cfg.mode,
+        tlsMode: cfg.tlsMode,
+        host: cfg.host,
+        port: cfg.port,
+        failureCategory: null,
+      };
+    } catch {
+      lastSmtpDiagnostics.connectionVerified = false;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = "RESEND_CONNECTION_ERROR";
+      return {
+        configured: true,
+        verified: false,
+        provider: cfg.mode,
+        tlsMode: cfg.tlsMode,
+        host: cfg.host,
+        port: cfg.port,
+        failureCategory: "RESEND_CONNECTION_ERROR",
+      };
+    }
+  }
+
+  const user = (process.env.SMTP_USER || "").trim();
+  const pass = (process.env.SMTP_PASS || "").trim();
   const transporter =
     customNodemailerTransport ||
     nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      requireTLS: port === 587,
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.port === 465,
+      requireTLS: cfg.port === 587,
       auth: { user, pass },
       connectionTimeout: 8000,
       greetingTimeout: 8000,
@@ -292,8 +483,10 @@ export async function verifySmtpConnectionHealth(): Promise<{
     return {
       configured: true,
       verified: true,
-      host,
-      port,
+      provider: cfg.mode,
+      tlsMode: cfg.tlsMode,
+      host: cfg.host,
+      port: cfg.port,
       failureCategory: null,
     };
   } catch (err) {
@@ -309,15 +502,18 @@ export async function verifySmtpConnectionHealth(): Promise<{
     return {
       configured: true,
       verified: false,
-      host,
-      port,
+      provider: cfg.mode,
+      tlsMode: cfg.tlsMode,
+      host: cfg.host,
+      port: cfg.port,
       failureCategory: category,
     };
   }
 }
 
 /**
- * Dispatches an Email OTP via configured Gmail SMTP / Nodemailer with STARTTLS.
+ * Dispatches an Email OTP via HTTPS API (Brevo / Resend over port 443 — Render Free Tier safe)
+ * or configured Gmail/Nodemailer SMTP with STARTTLS.
  */
 async function sendEmailThroughProvider(params: {
   recipientEmail: string;
@@ -328,31 +524,247 @@ async function sendEmailThroughProvider(params: {
   providerRefId: string;
   deliveryStatus: "PROVIDER_ACCEPTED";
 }> {
-  const host = (process.env.SMTP_HOST || "smtp.gmail.com").trim();
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = (process.env.SMTP_USER || "campteen.zeal@gmail.com").trim();
-  const pass = (process.env.SMTP_PASS || "").trim();
-  const from = (process.env.SMTP_FROM || `Campteen <${user}>`).trim();
+  const cfg = resolveEmailProviderConfig();
+  const sender = parseSenderIdentity();
+  const template = buildCampteenOtpEmailHtml({
+    otpCode: params.otpCode,
+    purpose: params.purpose,
+    recipientEmail: params.recipientEmail,
+  });
+  const fetchImpl = customEmailApiFetch || fetch;
 
-  if (!customNodemailerTransport && (!host || !user || !pass)) {
+  if (!cfg.configured) {
     lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
     lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
     lastSmtpDiagnostics.lastFailureCategory = "MISSING_SMTP_CREDENTIALS";
     throw new OtpDeliveryError({
       message:
-        "Gmail SMTP is not configured on the backend server. Please configure SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=campteen.zeal@gmail.com, and SMTP_PASS (16-character Google App Password) in backend .env.",
+        "Email delivery is not configured on the backend server. Set BREVO_API_KEY (recommended HTTPS API for Render) or Gmail SMTP credentials (SMTP_USER & SMTP_PASS).",
       statusCode: 503,
       failureCategory: "MISSING_SMTP_CREDENTIALS",
       setupGuidance:
-        "Set SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=campteen.zeal@gmail.com, SMTP_PASS=your-16-char-google-app-password in backend/.env",
+        "Add BREVO_API_KEY in Render Environment Variables (port 443 HTTPS) or configure SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.",
     });
   }
+
+  // Path A: Brevo Transactional Email HTTPS API (Port 443 — works on Render Free Tier)
+  if (cfg.mode === "BREVO_API") {
+    const apiKey = (process.env.BREVO_API_KEY || "").trim();
+    otpLogger.info(
+      {
+        event: "EMAIL_BREVO_API_CONNECTING",
+        host: cfg.host,
+        port: cfg.port,
+        recipient: params.recipientEmail,
+      },
+      "Dispatching Email OTP via Brevo HTTPS API (port 443)"
+    );
+
+    try {
+      const res = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": apiKey,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: sender.name, email: sender.email },
+          replyTo: { name: sender.name, email: sender.email },
+          to: [{ email: params.recipientEmail }],
+          subject: template.subject,
+          htmlContent: template.html,
+          textContent: template.text,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+
+      const bodyText = await res.text();
+      let parsedBody: { messageId?: string; message?: string; code?: string } = {};
+      try {
+        parsedBody = bodyText ? JSON.parse(bodyText) : {};
+      } catch {
+        // Ignore non-JSON error body
+      }
+
+      if (!res.ok) {
+        const isAuthErr = res.status === 401 || res.status === 403;
+        const category = isAuthErr
+          ? "BREVO_AUTH_REJECTED"
+          : "BREVO_SENDER_OR_REQUEST_ERROR";
+        lastSmtpDiagnostics.connectionVerified = false;
+        lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+        lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
+        lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
+        lastSmtpDiagnostics.lastFailureCategory = category;
+
+        otpLogger.error(
+          {
+            event: "EMAIL_BREVO_API_FAILED",
+            status: res.status,
+            failureCategory: category,
+            providerMessage: parsedBody.message,
+          },
+          "Brevo HTTPS API rejected Email OTP request"
+        );
+
+        throw new OtpDeliveryError({
+          message: isAuthErr
+            ? "Brevo API key was rejected. Check BREVO_API_KEY in your backend environment variables."
+            : parsedBody.message ||
+              `Brevo could not send from ${sender.email}. Ensure ${sender.email} is verified under Senders & IP in Brevo.`,
+          statusCode: 502,
+          failureCategory: category,
+          setupGuidance: isAuthErr
+            ? "Verify BREVO_API_KEY (starts with xkeysib-...) in Render Environment Variables."
+            : `In Brevo -> Senders & IP -> Senders, verify ${sender.email} (or set BREVO_SENDER_EMAIL to a verified sender).`,
+        });
+      }
+
+      const messageId = parsedBody.messageId || `brevo-${Date.now()}`;
+      lastSmtpDiagnostics.connectionVerified = true;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastDeliveryStatus = "PROVIDER_ACCEPTED";
+      lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = null;
+
+      otpLogger.info(
+        {
+          event: "EMAIL_PROVIDER_ACCEPTED",
+          provider: "BREVO_API",
+          recipient: params.recipientEmail,
+          messageId,
+        },
+        "Email OTP accepted by Brevo HTTPS API"
+      );
+
+      return {
+        providerName: "BREVO_API",
+        providerRefId: messageId,
+        deliveryStatus: "PROVIDER_ACCEPTED",
+      };
+    } catch (err) {
+      if (err instanceof OtpDeliveryError) throw err;
+      lastSmtpDiagnostics.connectionVerified = false;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
+      lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = "BREVO_CONNECTION_ERROR";
+      throw new OtpDeliveryError({
+        message: "Unable to reach Brevo HTTPS API (api.brevo.com:443). Please retry.",
+        statusCode: 502,
+        failureCategory: "BREVO_CONNECTION_ERROR",
+      });
+    }
+  }
+
+  // Path B: Resend Transactional Email HTTPS API (Port 443 — works on Render Free Tier)
+  if (cfg.mode === "RESEND_API") {
+    const apiKey = (process.env.RESEND_API_KEY || "").trim();
+    const resendFrom = (process.env.RESEND_FROM || sender.formatted).trim();
+    otpLogger.info(
+      {
+        event: "EMAIL_RESEND_API_CONNECTING",
+        host: cfg.host,
+        port: cfg.port,
+        recipient: params.recipientEmail,
+      },
+      "Dispatching Email OTP via Resend HTTPS API (port 443)"
+    );
+
+    try {
+      const res = await fetchImpl("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          from: resendFrom,
+          reply_to: sender.email,
+          to: [params.recipientEmail],
+          subject: template.subject,
+          html: template.html,
+          text: template.text,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+
+      const bodyText = await res.text();
+      let parsedBody: { id?: string; message?: string } = {};
+      try {
+        parsedBody = bodyText ? JSON.parse(bodyText) : {};
+      } catch {
+        // Ignore non-JSON body
+      }
+
+      if (!res.ok) {
+        const isAuthErr = res.status === 401 || res.status === 403;
+        const category = isAuthErr
+          ? "RESEND_AUTH_REJECTED"
+          : "RESEND_SENDER_OR_REQUEST_ERROR";
+        lastSmtpDiagnostics.connectionVerified = false;
+        lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+        lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
+        lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
+        lastSmtpDiagnostics.lastFailureCategory = category;
+
+        throw new OtpDeliveryError({
+          message:
+            parsedBody.message ||
+            "Resend API rejected the OTP email request. Verify RESEND_API_KEY and sender domain.",
+          statusCode: 502,
+          failureCategory: category,
+        });
+      }
+
+      const messageId = parsedBody.id || `resend-${Date.now()}`;
+      lastSmtpDiagnostics.connectionVerified = true;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastDeliveryStatus = "PROVIDER_ACCEPTED";
+      lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = null;
+
+      otpLogger.info(
+        {
+          event: "EMAIL_PROVIDER_ACCEPTED",
+          provider: "RESEND_API",
+          recipient: params.recipientEmail,
+          messageId,
+        },
+        "Email OTP accepted by Resend HTTPS API"
+      );
+
+      return {
+        providerName: "RESEND_API",
+        providerRefId: messageId,
+        deliveryStatus: "PROVIDER_ACCEPTED",
+      };
+    } catch (err) {
+      if (err instanceof OtpDeliveryError) throw err;
+      lastSmtpDiagnostics.connectionVerified = false;
+      lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastDeliveryStatus = "FAILED";
+      lastSmtpDiagnostics.lastDeliveryAt = new Date().toISOString();
+      lastSmtpDiagnostics.lastFailureCategory = "RESEND_CONNECTION_ERROR";
+      throw new OtpDeliveryError({
+        message: "Unable to reach Resend HTTPS API (api.resend.com:443). Please retry.",
+        statusCode: 502,
+        failureCategory: "RESEND_CONNECTION_ERROR",
+      });
+    }
+  }
+
+  // Path C: Nodemailer SMTP (Gmail SMTP or custom SMTP relay on localhost / paid servers)
+  const user = (process.env.SMTP_USER || "campteen.zeal@gmail.com").trim();
+  const pass = (process.env.SMTP_PASS || "").trim();
 
   otpLogger.info(
     {
       event: "EMAIL_SMTP_CONNECTING",
-      host,
-      port,
+      host: cfg.host,
+      port: cfg.port,
       recipient: params.recipientEmail,
     },
     "Connecting to Gmail SMTP server with STARTTLS for Email OTP delivery"
@@ -361,10 +773,10 @@ async function sendEmailThroughProvider(params: {
   const transporter =
     customNodemailerTransport ||
     nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      requireTLS: port === 587,
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.port === 465,
+      requireTLS: cfg.port === 587,
       auth: { user, pass },
       connectionTimeout: 10000,
       greetingTimeout: 10000,
@@ -376,7 +788,7 @@ async function sendEmailThroughProvider(params: {
     lastSmtpDiagnostics.connectionVerified = true;
     lastSmtpDiagnostics.lastCheckedAt = new Date().toISOString();
     otpLogger.info(
-      { event: "EMAIL_SMTP_AUTHENTICATED", host, port },
+      { event: "EMAIL_SMTP_AUTHENTICATED", host: cfg.host, port: cfg.port },
       "SMTP connection & STARTTLS authentication verified"
     );
   } catch (err) {
@@ -396,8 +808,8 @@ async function sendEmailThroughProvider(params: {
     otpLogger.error(
       {
         event: "EMAIL_SMTP_AUTH_FAILED",
-        host,
-        port,
+        host: cfg.host,
+        port: cfg.port,
         failureCategory: category,
       },
       "SMTP verification failed before sending OTP email"
@@ -405,22 +817,19 @@ async function sendEmailThroughProvider(params: {
     throw new OtpDeliveryError({
       message: isAuthErr
         ? "Gmail SMTP authentication failed. Ensure 2-Step Verification is enabled on your Google account and SMTP_PASS is a 16-character Google App Password (not your regular Gmail password)."
-        : "Unable to connect to the Gmail SMTP server. Please check SMTP_HOST and SMTP_PORT.",
+        : `Unable to connect to the SMTP server (${cfg.host}:${cfg.port}). Free hosting plans such as Render block outbound SMTP ports 25, 465, and 587 — configure BREVO_API_KEY (HTTPS API over port 443) in backend environment variables.`,
       statusCode: 502,
       failureCategory: category,
+      setupGuidance: isAuthErr
+        ? "Verify SMTP_USER and 16-character SMTP_PASS in backend environment variables."
+        : "On Render Free Tier, set BREVO_API_KEY (xkeysib-...) so Campteen sends OTP emails via HTTPS port 443 instead of blocked SMTP ports.",
     });
   }
 
-  const template = buildCampteenOtpEmailHtml({
-    otpCode: params.otpCode,
-    purpose: params.purpose,
-    recipientEmail: params.recipientEmail,
-  });
-
   try {
     const info = await transporter.sendMail({
-      from,
-      replyTo: user,
+      from: sender.formatted,
+      replyTo: sender.email,
       to: params.recipientEmail,
       subject: template.subject,
       text: template.text,
@@ -454,7 +863,7 @@ async function sendEmailThroughProvider(params: {
     );
 
     return {
-      providerName: host.includes("gmail") ? "GMAIL_SMTP" : "NODEMAILER_SMTP",
+      providerName: cfg.mode,
       providerRefId: messageId,
       deliveryStatus: "PROVIDER_ACCEPTED",
     };
@@ -495,16 +904,11 @@ export async function sendSmsThroughProviderDisabled(): Promise<never> {
 }
 
 /**
- * Inspects currently configured Email SMTP & disabled SMS status for Admin Diagnostics (Requirement 7).
+ * Inspects currently configured Email provider (Brevo/Resend HTTPS API or SMTP) & disabled SMS status for Admin Diagnostics (Requirement 7).
  * Never exposes SMTP passwords, app passwords, OTPs, or API keys.
  */
 export async function getOtpProvidersDiagnostics() {
-  const smtpConfigured = Boolean(
-    customNodemailerTransport ||
-      (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
-  );
-  const host = (process.env.SMTP_HOST || "smtp.gmail.com").trim();
-  const port = Number(process.env.SMTP_PORT || 587);
+  const cfg = resolveEmailProviderConfig();
 
   // Pull latest delivery attempt record from MySQL otp_verifications table
   let latestDbAttempt: {
@@ -534,15 +938,11 @@ export async function getOtpProvidersDiagnostics() {
 
   return {
     email: {
-      configured: smtpConfigured,
-      provider: smtpConfigured
-        ? host.includes("gmail")
-          ? "GMAIL_SMTP"
-          : "NODEMAILER_SMTP"
-        : "MISSING",
-      host,
-      port,
-      tlsMode: port === 587 ? "STARTTLS" : "SSL/TLS",
+      configured: cfg.configured,
+      provider: cfg.configured ? cfg.mode : "MISSING",
+      host: cfg.host,
+      port: cfg.port,
+      tlsMode: cfg.tlsMode,
       connectionVerified: lastSmtpDiagnostics.connectionVerified,
       lastCheckedAt: lastSmtpDiagnostics.lastCheckedAt,
       lastDeliveryStatus:

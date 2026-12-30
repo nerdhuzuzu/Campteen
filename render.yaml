@@ -45,6 +45,10 @@ services:
         sync: false
       - key: SMTP_FROM
         value: "Campteen <campteen.zeal@gmail.com>"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: ADMIN_BOOTSTRAP_EMAIL

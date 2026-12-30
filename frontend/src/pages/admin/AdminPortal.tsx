@@ -1904,7 +1904,7 @@ export function AdminPortal() {
                     </span>
                     <span className="mt-1 block font-bold text-foreground">
                       {otpDiag?.email?.connectionVerified === true
-                        ? "VERIFIED (STARTTLS)"
+                        ? `VERIFIED (${otpDiag?.email?.tlsMode || "STARTTLS"})`
                         : otpDiag?.email?.connectionVerified === false
                           ? "FAILED"
                           : otpDiag?.email?.configured
@@ -1950,15 +1950,17 @@ export function AdminPortal() {
                     onClick={async () => {
                       try {
                         const res = await apiV2.post("/auth/smtp-verify");
-                        const verified = res.data.data?.verifyResult?.verified;
-                        if (verified) {
+                        const verifyResult = res.data.data?.verifyResult;
+                        if (verifyResult?.verified) {
                           toast.success(
-                            "Gmail SMTP STARTTLS connection verified!"
+                            verifyResult?.tlsMode === "HTTPS"
+                              ? `Email HTTPS API (${verifyResult.provider || "API"}) connection verified!`
+                              : "Gmail SMTP STARTTLS connection verified!"
                           );
                         } else {
                           toast.error(
-                            `SMTP check failed: ${
-                              res.data.data?.verifyResult?.failureCategory ||
+                            `Email check failed: ${
+                              verifyResult?.failureCategory ||
                               "Unconfigured"
                             }`
                           );

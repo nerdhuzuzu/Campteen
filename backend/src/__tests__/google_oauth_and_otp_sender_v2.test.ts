@@ -8,7 +8,9 @@ import { app } from "../server.js";
 import { ensureV2Schema, execQuery, queryRows } from "../config/db.js";
 import {
   buildCampteenOtpEmailHtml,
+  setTestEmailApiFetch,
   setTestNodemailerTransport,
+  verifySmtpConnectionHealth,
 } from "../services/otp.service.js";
 import {
   GoogleAuthError,
@@ -115,6 +117,7 @@ describe("Campteen — Google OAuth 2.0, RBAC Isolation & OTP Sender (campteen.z
   afterAll(async () => {
     setTestGoogleTokenVerifier(null);
     setTestNodemailerTransport(null);
+    setTestEmailApiFetch(null);
 
     await execQuery(
       `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email IN (?, ?, ?, ?))`,
@@ -270,5 +273,126 @@ describe("Campteen — Google OAuth 2.0, RBAC Isolation & OTP Sender (campteen.z
       .send({ idToken: "tok-manager-escalation-attempt" });
     expect(mgrCustAttempt.status).toBe(403);
     expect(mgrCustAttempt.body.code).toBe("ROLE_NOT_ALLOWED_FOR_GOOGLE_AUTH");
+  });
+
+  it("7. Dispatches OTP via Brevo HTTPS API (port 443) when BREVO_API_KEY is configured and reports HTTPS status", async () => {
+    const prevBrevo = process.env.BREVO_API_KEY;
+    const prevResend = process.env.RESEND_API_KEY;
+    const otpRecipient = `brevo.otp.${suffix}@gmail.com`;
+    const capturedCalls: Array<{ url: string; headers: Record<string, string>; body: any }> = [];
+
+    try {
+      setTestNodemailerTransport(null);
+      process.env.BREVO_API_KEY = "xkeysib-test-brevo-key";
+      delete process.env.RESEND_API_KEY;
+
+      setTestEmailApiFetch((async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const headers = (init?.headers || {}) as Record<string, string>;
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        capturedCalls.push({ url, headers, body });
+
+        if (url.endsWith("/v3/account")) {
+          return new Response(JSON.stringify({ email: "campteen.zeal@gmail.com" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ messageId: "<brevo-msg-test-123>" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        });
+      }) as typeof fetch);
+
+      const health = await verifySmtpConnectionHealth();
+      expect(health.verified).toBe(true);
+      expect(health.provider).toBe("BREVO_API");
+      expect(health.port).toBe(443);
+
+      const statusRes = await request(app).get("/api/v2/auth/otp-status");
+      expect(statusRes.status).toBe(200);
+      expect(statusRes.body.data.email.provider).toBe("BREVO_API");
+      expect(statusRes.body.data.email.host).toBe("api.brevo.com");
+      expect(statusRes.body.data.email.port).toBe(443);
+      expect(statusRes.body.data.email.tlsMode).toBe("HTTPS");
+
+      const sendRes = await request(app)
+        .post("/api/v2/auth/customer/send-otp")
+        .send({ target: otpRecipient, channel: "EMAIL", purpose: "SIGNUP" });
+
+      expect(sendRes.status).toBe(200);
+      expect(sendRes.body.data.providerName).toBe("BREVO_API");
+
+      const emailCall = capturedCalls.find((c) => c.url === "https://api.brevo.com/v3/smtp/email");
+      expect(emailCall).toBeTruthy();
+      expect(emailCall?.headers["api-key"]).toBe("xkeysib-test-brevo-key");
+      expect(emailCall?.body.sender.email).toBe("campteen.zeal@gmail.com");
+      expect(emailCall?.body.to[0].email).toBe(otpRecipient);
+    } finally {
+      setTestEmailApiFetch(null);
+      if (prevBrevo === undefined) delete process.env.BREVO_API_KEY;
+      else process.env.BREVO_API_KEY = prevBrevo;
+      if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResend;
+      await execQuery("DELETE FROM otp_verifications WHERE target = ?", [otpRecipient]);
+    }
+  });
+
+  it("8. Maps Brevo 401 auth errors cleanly and supports Resend HTTPS API (port 443)", async () => {
+    const prevBrevo = process.env.BREVO_API_KEY;
+    const prevResend = process.env.RESEND_API_KEY;
+    const badRecipient = `brevo.fail.${suffix}@gmail.com`;
+    const resendRecipient = `resend.otp.${suffix}@gmail.com`;
+
+    try {
+      setTestNodemailerTransport(null);
+      process.env.BREVO_API_KEY = "xkeysib-invalid-key";
+      delete process.env.RESEND_API_KEY;
+
+      setTestEmailApiFetch((async () => {
+        return new Response(JSON.stringify({ message: "Key not found" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }) as typeof fetch);
+
+      const failRes = await request(app)
+        .post("/api/v2/auth/customer/send-otp")
+        .send({ target: badRecipient, channel: "EMAIL", purpose: "SIGNUP" });
+
+      expect(failRes.status).toBe(502);
+      expect(failRes.body.failureCategory).toBe("BREVO_AUTH_REJECTED");
+
+      delete process.env.BREVO_API_KEY;
+      process.env.RESEND_API_KEY = "re_test_resend_key";
+
+      setTestEmailApiFetch((async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith("/domains")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: "resend_msg_456" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }) as typeof fetch);
+
+      const okRes = await request(app)
+        .post("/api/v2/auth/customer/send-otp")
+        .send({ target: resendRecipient, channel: "EMAIL", purpose: "SIGNUP" });
+
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.data.providerName).toBe("RESEND_API");
+    } finally {
+      setTestEmailApiFetch(null);
+      if (prevBrevo === undefined) delete process.env.BREVO_API_KEY;
+      else process.env.BREVO_API_KEY = prevBrevo;
+      if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResend;
+      await execQuery("DELETE FROM otp_verifications WHERE target IN (?, ?)", [
+        badRecipient,
+        resendRecipient,
+      ]);
+    }
   });
 });
